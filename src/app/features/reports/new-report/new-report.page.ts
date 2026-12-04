@@ -100,6 +100,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   private readonly draft = inject(ReportDraftStore);
   private readonly connectivity = inject(ConnectivityService);
   private readonly session = inject(SessionStore);
+  private readonly reportUserId = this.session.user()?.id;
+  private readonly reportSessionGeneration = this.session.generation;
   private readonly nav = inject(NavController);
   private readonly route = inject(ActivatedRoute, { optional: true });
   get returnPath(): string { return this.route?.snapshot.queryParamMap.get('from') === 'reports' ? '/tabs/reports' : '/tabs/home'; }
@@ -246,6 +248,10 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   updatePhoto(photo: ReportPhoto): void {
+    if (this.session.generation !== this.reportSessionGeneration || this.session.user()?.id !== this.reportUserId) {
+      this.picker.release(photo);
+      return;
+    }
     const existing = this.photos().some(item => item.id === photo.id);
     if (!existing && this.remainingSlots() <= 0) { this.picker.release(photo); return; }
     this.photos.update(photos => existing ? photos.map(item => item.id === photo.id ? photo : item) : [...photos, photo]);
@@ -327,7 +333,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   private saveDraftForm(): Promise<void> {
-    if (this.submitted) return Promise.resolve();
+    if (this.submitted || this.session.generation !== this.reportSessionGeneration || this.session.user()?.id !== this.reportUserId) return Promise.resolve();
     return this.draft.saveForm(this.form.getRawValue(), this.gps());
   }
 
@@ -402,6 +408,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
    * with the same clientReportId, so a repeat never creates a second report.
    */
   async submit(): Promise<void> {
+    if (this.session.generation !== this.reportSessionGeneration || this.session.user()?.id !== this.reportUserId) return;
     if (this.submitting()) return; // in-flight lock
     this.form.markAllAsTouched();
     this.photosTouched.set(true);

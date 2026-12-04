@@ -56,5 +56,5 @@
 
 .report-photo-fab { margin-right: 8px; margin-bottom: 8px; }
 .report-photo-fab ion-fab-button { position: relative; overflow: visible; }
-.report-photo-fab ion-badge { position: absolute; right: 1px; top: 1px; border: 2px solid white; border-radius: 50%; min-width: 22px; }
+.report-photo-fab ion-badge { position: absolute; right: 1px; top: 1px; z-index: 1; pointer-events: none; border: 2px solid white; border-radius: 50%; min-width: 22px; }
 form .fieldset { padding-bottom: 90px; }

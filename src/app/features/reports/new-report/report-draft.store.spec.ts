@@ -25,6 +25,18 @@ describe('ReportDraftStore (autosave of the New Report form)', () => {
     expect(await restored?.photos[0].blob.text()).toBe('second');
   });
 
+  it('upserts screening metadata without duplicating or changing photo bytes', async () => {
+    const draft = launch();
+    const photo = { id: 'p1', blob: new Blob(['original'], { type: 'image/jpeg' }), fileName: 'a.jpg', mimeType: 'image/jpeg' };
+    await draft.addPhoto(photo);
+    await draft.addPhoto({ ...photo, authenticity: { imageDigest: 'a'.repeat(64), detectionId: 'job-1', status: 'pending', finalLabel: null, aiScore: null, confidence: null, verifiedAt: null } });
+    await draft.addPhoto({ ...photo, authenticity: { imageDigest: 'a'.repeat(64), detectionId: 'job-1', status: 'passed', finalLabel: 'Real', aiScore: 3.33, confidence: 96.67, verifiedAt: '2026-12-05T00:00:00Z' } });
+    const restored = await launch().load();
+    expect(restored?.photos).toHaveLength(1);
+    expect(restored?.photos[0].authenticity).toMatchObject({status: 'passed', detectionId: 'job-1', aiScore: 3.33});
+    expect(await restored?.photos[0].blob.text()).toBe('original');
+  });
+
   it('is per Reporter, and Discard removes it', async () => {
     const draft = launch();
     await draft.saveForm({ description: 'Mine' }, null);

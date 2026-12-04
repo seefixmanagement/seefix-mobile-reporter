@@ -56,8 +56,9 @@ export class SelectPictureModalComponent implements OnDestroy {
     });
   }
 
-  async choose(): Promise<void> {
-    if (this.busy() || this.picking() || this.remaining() <= 0) return;
+  async choose(retained = this.photos().slice()): Promise<void> {
+    const slots = this.maxImages - retained.length;
+    if (this.busy() || this.picking() || slots <= 0) return;
     this.picking.set(true);
     this.message.set('');
     try {
@@ -69,14 +70,13 @@ export class SelectPictureModalComponent implements OnDestroy {
       await sheet.present();
       const { data } = await sheet.onDidDismiss<'camera' | 'gallery'>();
       if (!data || this.destroyed) return;
-      const result = data === 'camera' ? { photos: [await this.picker.takePhoto()].filter(p => p !== null), rejected: 0 } : await this.picker.chooseFromGallery(this.remaining());
-      const added = result.photos.slice(0, this.remaining());
+      const result = data === 'camera' ? { photos: [await this.picker.takePhoto()].filter(p => p !== null), rejected: 0 } : await this.picker.chooseFromGallery(slots);
+      const added = result.photos.slice(0, slots);
       if (this.destroyed) { result.photos.forEach(p => this.picker.release(p)); return; }
       if (result.rejected) this.message.set('Some photos did not meet the format or size requirements.');
       if (!added.length) return;
-      const before = this.photos().slice();
       for (const photo of added) this.changed.emit(photo);
-      await this.scan([...before, ...added]);
+      await this.scan([...retained, ...added]);
     } catch (error) {
       this.message.set(error instanceof PhotoPermissionError ? 'Allow camera and photo access in your device settings.' :
         error instanceof ImageRejectedError ? 'Choose a supported photo within the size limit.' : 'Could not open the photo. Please try again.');
@@ -92,7 +92,7 @@ export class SelectPictureModalComponent implements OnDestroy {
     this.resultMode.set(false);
     this.message.set('');
     if (retained.some(photo => !passed(photo))) await this.scan(retained);
-    else if (needsReplacement || !retained.length) await this.choose();
+    else if (needsReplacement || !retained.length) await this.choose(retained);
     else if (allPassed(retained)) this.completed.emit();
   }
   remove(photo: ReportPhoto): void {

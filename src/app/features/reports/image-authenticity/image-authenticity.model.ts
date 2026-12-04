@@ -18,7 +18,9 @@ export interface ReportPhoto extends SelectedPhoto {
 export function passed(photo: { authenticity?: ImageAuthenticityResult }): boolean {
   const result = photo.authenticity;
   return result?.status === 'passed' && result.finalLabel?.trim().toLowerCase() === 'real' &&
-    !!result.detectionId && /^[a-f0-9]{64}$/.test(result.imageDigest);
+    !!result.detectionId && /^[a-f0-9]{64}$/.test(result.imageDigest) &&
+    typeof result.aiScore === 'number' && Number.isFinite(result.aiScore) && result.aiScore >= 0 && result.aiScore <= 100 &&
+    typeof result.confidence === 'number' && Number.isFinite(result.confidence) && result.confidence >= 0 && result.confidence <= 100;
 }
 export function allPassed(photos: readonly ReportPhoto[]): boolean {
   return photos.length > 0 && photos.every(passed);

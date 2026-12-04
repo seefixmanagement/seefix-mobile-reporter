@@ -33,11 +33,11 @@
             <div class="photo-card">
               <img [src]="photo.previewUrl" alt="Selected photo" />
               <ion-note [color]="isPassed(photo) ? 'success' : 'warning'">{{ status(photo) }}</ion-note>
-              @if (photo.authenticity?.aiScore != null) {
-                <small>AI score: {{ photo.authenticity?.aiScore | number:'1.2-2' }}%</small>
+              @if (photo.authenticity && photo.authenticity.aiScore !== null) {
+                <small>AI score: {{ photo.authenticity.aiScore | number:'1.2-2' }}%</small>
               }
-              @if (photo.authenticity?.confidence != null) {
-                <small>Confidence: {{ photo.authenticity?.confidence | number:'1.2-2' }}%</small>
+              @if (photo.authenticity && photo.authenticity.confidence !== null) {
+                <small>Confidence: {{ photo.authenticity.confidence | number:'1.2-2' }}%</small>
               }
               @if (photo.authenticity?.message; as detail) { <small>{{ detail }}</small> }
               @if (!isPassed(photo)) {

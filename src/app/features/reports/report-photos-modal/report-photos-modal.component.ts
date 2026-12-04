@@ -14,7 +14,7 @@ export class ReportPhotosModalComponent {
   readonly add = output<void>();
   readonly remove = output<ReportPhoto>();
   readonly replace = output<ReportPhoto>();
-  readonly close = output<void>();
+  readonly closed = output<void>();
   readonly accepted = computed(() => this.photos().filter(passed).length);
   readonly valid = computed(() => allPassed(this.photos()));
   readonly status = photoStatus;

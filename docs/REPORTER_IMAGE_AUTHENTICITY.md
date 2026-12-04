@@ -6,3 +6,5 @@
 - Native Capacitor HTTP is used only for detector requests, without global transport changes. Browser requests require provider CORS support. No SEEFIX authentication, user ID, GPS, description or report ID is sent. No key or secret is embedded.
 - This is client-side screening only, not server-enforced evidence. The API, database, Cloudinary contracts, Worker and Rust/Ollama remain unchanged. DeepAI integration requires provider permission, applicable image privacy/retention approval and authorized limits. Do not bypass rate limits.
 - Run npm run lint, npm run typecheck, npm run test:ci, npm run build. For device testing run npm run cap:sync then npm run cap:open. Verify real and synthetic non-sensitive images, retries, cancellation, mixed batch, draft restore, offline handling, form navigation and existing outbox.
+
+CI uses Node 22.22.2 to satisfy the locked jsdom test dependency engine. No package versions or production dependency changes are required for the feature.
