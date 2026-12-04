@@ -1,6 +1,9 @@
 <ion-header class="no-shadow"><ion-toolbar color="primary">
   <ion-buttons slot="start"><ion-button (click)="preview() ? preview.set(null) : closed.emit()" aria-label="Back"><ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
   <ion-title>Photos of the Issue</ion-title>
+  @if (!preview() && canAdd()) {
+    <ion-buttons slot="end" class="landscape-add"><ion-button (click)="add.emit()" aria-label="Add photo"><ion-icon name="camera-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
+  }
 </ion-toolbar></ion-header>
 <ion-content>
   <div class="ion-padding content-container">
@@ -8,23 +11,20 @@
       <img class="full-preview" [src]="photo.previewUrl" alt="Selected issue photo" />
     } @else {
       <div class="photo-grid">
-        @for (photo of photos(); track photo.id; let i = $index) {
+        @for (photo of acceptedPhotos(); track photo.id; let i = $index) {
           <div class="photo-tile">
             <button type="button" class="preview-button" (click)="preview.set(photo)" [attr.aria-label]="'Preview photo ' + (i + 1)">
               <img [src]="photo.previewUrl" [alt]="'Photo ' + (i + 1)" />
             </button>
-            @if (!isPassed(photo)) {
-              <ion-icon class="unverified-icon" name="alert-circle-outline" color="warning" aria-label="Photo not yet verified"></ion-icon>
-            }
             <ion-button class="remove-photo" size="small" fill="solid" color="dark" shape="round" (click)="remove.emit(photo)" [attr.aria-label]="'Remove photo ' + (i + 1)">
               <ion-icon name="close-outline" slot="icon-only" aria-hidden="true"></ion-icon>
             </ion-button>
           </div>
         }
-        @if (photos().length < maxImages() || !valid()) {
-          <button type="button" class="add-tile" (click)="add.emit()" [attr.aria-label]="photos().length < maxImages() ? 'Add photo' : 'Verify remaining photos'">
+        @if (canAdd()) {
+          <button type="button" class="add-tile" (click)="add.emit()" aria-label="Add photo">
             <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
-            <span>{{ photos().length < maxImages() ? 'Add' : 'Verify' }}</span>
+            <span>Add</span>
           </button>
         }
       </div>

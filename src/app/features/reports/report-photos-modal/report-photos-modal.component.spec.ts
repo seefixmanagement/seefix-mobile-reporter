@@ -9,11 +9,15 @@ describe('ReportPhotosModalComponent', () => {
     const fixture = TestBed.createComponent(ReportPhotosModalComponent);
     const raw: ReportPhoto = {id:'pending',blob:new Blob(['photo']),fileName:'photo.jpg',mimeType:'image/jpeg',size:5,previewUrl:''};
     const real: ReportPhoto = {...raw,id:'real',authenticity:{imageDigest:'a'.repeat(64),detectionId:'job-1',status:'passed',finalLabel:'Real',aiScore:3.33,confidence:96.67,verifiedAt:'2026-12-05T00:00:00Z'}};
-    fixture.componentRef.setInput('photos',[real,raw]);
+    const rejected: ReportPhoto = {...real,id:'rejected',authenticity:{...real.authenticity!,status:'rejected',finalLabel:'AI-generated'}};
+    fixture.componentRef.setInput('photos',[real,raw,rejected]);
     fixture.componentRef.setInput('maxImages',5);
     const component = fixture.componentInstance;
     expect(component.accepted()).toBe(1);
     expect(component.valid()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.photo-tile')).toHaveLength(1);
+    expect(component.acceptedPhotos()).toEqual([real]);
     fixture.componentRef.setInput('photos',[real]);
     expect(component.accepted()).toBe(1);
     expect(component.valid()).toBe(true);
@@ -38,5 +42,11 @@ describe('ReportPhotosModalComponent', () => {
     expect(remove).toHaveBeenCalledWith(real);
     root.querySelector<HTMLElement>('.add-tile')?.click();
     expect(add).toHaveBeenCalledTimes(1);
+    root.querySelector<HTMLElement>('.landscape-add ion-button')?.click();
+    expect(add).toHaveBeenCalledTimes(2);
+    fixture.componentRef.setInput('maxImages',1);
+    fixture.detectChanges();
+    expect(root.querySelector('.add-tile')).toBeNull();
+    expect(root.querySelector('.landscape-add')).toBeNull();
   });
 });

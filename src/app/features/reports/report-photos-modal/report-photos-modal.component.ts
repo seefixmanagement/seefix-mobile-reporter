@@ -14,8 +14,9 @@ export class ReportPhotosModalComponent {
   readonly add = output<void>();
   readonly remove = output<ReportPhoto>();
   readonly closed = output<void>();
-  readonly accepted = computed(() => this.photos().filter(passed).length);
+  readonly acceptedPhotos = computed(() => this.photos().filter(passed));
+  readonly accepted = computed(() => this.acceptedPhotos().length);
+  readonly canAdd = computed(() => this.accepted() < this.maxImages());
   readonly valid = computed(() => allPassed(this.photos()));
   readonly preview = signal<ReportPhoto | null>(null);
-  readonly isPassed = passed;
 }

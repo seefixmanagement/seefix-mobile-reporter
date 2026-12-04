@@ -133,7 +133,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   readonly replacementId = signal<string | null>(null);
   readonly selectionPhotos = computed(() => this.photos().filter(photo => photo.id !== this.replacementId()));
   readonly selectionLimit = computed(() => this.replacementId() ? Math.min(this.maxImages, this.selectionPhotos().length + 1) : this.maxImages);
-  readonly acceptedCount = computed(() => this.photos().filter(passed).length);
+  readonly acceptedPhotos = computed(() => this.photos().filter(passed));
+  readonly acceptedCount = computed(() => this.acceptedPhotos().length);
   readonly photosVerified = computed(() => allPassed(this.photos()));
   private initialGateStarted = false;
   private saveDraftOnExit = false;
@@ -229,7 +230,11 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   // ---------------------------------------------------------------------------
 
   openPhotos(): void {
-    if (!this.submitting()) { this.replacementId.set(null); this.photoModal.set('manage'); }
+    if (!this.submitting() && !this.scanningPhoto()) {
+      this.discardUnacceptedPhotos();
+      this.replacementId.set(null);
+      this.photoModal.set('manage');
+    }
   }
 
   addPhoto(): void {
@@ -245,6 +250,11 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.replacementId.set(photo.id);
     this.selectFromManage = true;
     this.photoModal.set('select');
+  }
+
+  /** Unaccepted selections are temporary scan candidates, never attachments in the photo manager. */
+  private discardUnacceptedPhotos(): void {
+    for (const photo of this.photos().filter(photo => !passed(photo))) void this.removePhoto(photo);
   }
 
   async removePhoto(photo: ReportPhoto): Promise<void> {
@@ -291,6 +301,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     if (this.scanningPhoto()) return;
     this.replacementId.set(null);
     if (this.selectFromManage) {
+      this.discardUnacceptedPhotos();
       this.selectFromManage = false;
       this.photoModal.set('manage');
       return;
@@ -306,6 +317,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     if (this.photoModal() !== null) {
       this.replacementId.set(null);
       if (this.selectFromManage) {
+        this.discardUnacceptedPhotos();
         this.selectFromManage = false;
         this.photoModal.set(null);
         setTimeout(() => this.photoModal.set('manage'), 0);

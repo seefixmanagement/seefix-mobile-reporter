@@ -168,6 +168,31 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(await page.canDismissPhotoModal()).toBe(true);
   });
 
+  it('discards failed, pending and unavailable additions on return to the manager, retaining accepted photos and form', async () => {
+    const page = filledPage();
+    const original = page.photos()[0];
+    const release = vi.spyOn(TestBed.inject(PhotoPickerService), 'release').mockImplementation(() => undefined);
+    page.openPhotos();
+    page.addPhoto();
+    const rejected = {...original,id:'rejected',authenticity:{...original.authenticity!,status:'rejected' as const,finalLabel:'AI-generated'}};
+    const pending = {...original,id:'pending',authenticity:undefined};
+    const unavailable = {...original,id:'unavailable',authenticity:{...original.authenticity!,status:'unavailable' as const}};
+    page.updatePhoto(rejected);
+    page.updatePhoto(pending);
+    page.updatePhoto(unavailable);
+    expect(page.acceptedPhotos()).toEqual([original]);
+    expect(page.photosVerified()).toBe(false);
+    page.closePhotoSelection();
+    expect(page.photoModal()).toBe('manage');
+    expect(page.photos()).toEqual([original]);
+    expect(page.photosVerified()).toBe(true);
+    expect(page.remainingSlots()).toBe(page.maxImages - 1);
+    expect(release).toHaveBeenCalledWith(rejected);
+    expect(release).toHaveBeenCalledWith(pending);
+    expect(release).toHaveBeenCalledWith(unavailable);
+    expect(page.form.value.description).toBe('Water leak near the stairs');
+  });
+
   it('does not submit an unverified image', async () => {
     const page = filledPage();
     page.photos.update(photos => photos.map(photo => ({ ...photo, authenticity: undefined })));

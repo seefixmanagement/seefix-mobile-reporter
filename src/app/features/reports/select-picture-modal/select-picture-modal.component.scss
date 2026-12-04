@@ -19,3 +19,45 @@ ion-note { display: block; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
 .modal-actions { padding-block: 8px; }
 .modal-actions ion-button.regular { margin: 0; }
+
+.picture-copy { display:contents; }
+.privacy-note { order:3; }
+.picture-copy [role="alert"] { order:4; }
+.scan-preview { order:-1; }
+.landscape-retry { display:none; }
+@media (orientation: landscape) {
+  .picture-body, .picture-body.centered {
+    display:grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items:center;
+    align-content:center;
+    justify-content:normal;
+    gap:16px;
+    min-height:100%;
+    padding-block:8px;
+  }
+  .picture-copy {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    min-width:0;
+    grid-column:1;
+    grid-row:1;
+  }
+  .picture-media { grid-column:2; grid-row:1; min-width:0; order:0; }
+  .picture-copy .result-icon { font-size:52px; }
+  .picture-copy h2 { font-size:clamp(18px, 3vw, 24px); }
+  .picture-copy p, .picture-copy ion-note { font-size:14px; line-height:1.4; }
+  .box { padding:12px; gap:8px; }
+  .placeholder-icon { width:28px; height:28px; padding:14px; }
+  .rejected-photos { padding:0; gap:10px; }
+  .rejected-photo img { max-height:clamp(90px, calc(100dvh - 124px), 48vh); max-width:100%; }
+  .scan-preview img { max-height:clamp(90px, calc(100dvh - 100px), 65vh); }
+  .scan-preview { align-self:center; }
+  .scan-copy ion-progress-bar { width:100%; }
+  .landscape-retry { display:flex; }
+  .portrait-retry { display:none; }
+  .result-footer:not(.has-draft-action) { display:none; }
+}

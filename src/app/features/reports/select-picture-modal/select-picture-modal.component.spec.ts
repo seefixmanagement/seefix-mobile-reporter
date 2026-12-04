@@ -74,6 +74,9 @@ describe('SelectPictureModalComponent', () => {
     expect(root.querySelectorAll('.rejected-photo')).toHaveLength(1);
     expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Retry');
     expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(1);
+    expect(root.querySelector('.landscape-retry ion-button')?.getAttribute('aria-label')).toBe('Retry');
+    expect(root.querySelector('.picture-copy')).not.toBeNull();
+    expect(root.querySelector('.picture-media')).not.toBeNull();
     expect(root.textContent).not.toContain('Screening passed');
     expect(root.textContent).not.toContain('AI score:');
   });
