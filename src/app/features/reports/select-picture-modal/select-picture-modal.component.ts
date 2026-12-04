@@ -21,6 +21,7 @@ export class SelectPictureModalComponent implements OnDestroy {
   private readonly connectivity = inject(ConnectivityService);
   readonly photos = input.required<ReportPhoto[]>();
   readonly initial = input(true);
+  readonly maxSelection = input<number | null>(null);
   readonly changed = output<ReportPhoto>();
   readonly removed = output<ReportPhoto>();
   readonly completed = output<void>();
@@ -32,12 +33,13 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly stage = signal('Preparing image…');
   readonly processed = signal(0);
   readonly total = signal(0);
+  readonly currentIndex = computed(() => Math.min(this.total(), this.processed() + 1));
   readonly activePhoto = signal<ReportPhoto | null>(null);
   readonly resultMode = signal(false);
   readonly offline = computed(() => this.connectivity.state() === 'offline');
-  readonly maxImages = this.env.maxReportImages;
+  readonly maxImages = computed(() => this.maxSelection() ?? this.env.maxReportImages);
   readonly maxUploadMb = this.env.maxUploadMb;
-  readonly remaining = computed(() => this.maxImages - this.photos().length);
+  readonly remaining = computed(() => this.maxImages() - this.photos().length);
   readonly pending = computed(() => this.photos().filter(photo => !passed(photo)));
   readonly hasRejected = computed(() => this.pending().some(photo => photo.authenticity?.status === 'rejected'));
   readonly hasUnavailable = computed(() => this.pending().some(photo => !['rejected', 'invalid'].includes(photo.authenticity?.status ?? '')));
@@ -57,7 +59,7 @@ export class SelectPictureModalComponent implements OnDestroy {
   }
 
   async choose(retained = this.photos().slice()): Promise<void> {
-    const slots = this.maxImages - retained.length;
+    const slots = this.maxImages() - retained.length;
     if (this.busy() || this.picking() || slots <= 0) return;
     this.picking.set(true);
     this.message.set('');

@@ -83,6 +83,15 @@ export class ReportDraftStore {
     });
   }
 
+  /** Replace a photo in its original slot, atomically swapping stored bytes and metadata. */
+  replacePhoto(id: string, photo: DraftPhoto): Promise<void> {
+    return this.write(async () => ({
+      next: { ...this.record, photos: this.record.photos.some(item => item.id === id) ? this.record.photos.map(item => item.id === id ? meta(photo) : item) : [...this.record.photos, meta(photo)], savedAt: new Date().toISOString() },
+      extra: [{ key: photoKey(photo.id), value: await photo.blob.arrayBuffer() }],
+      deleteKeys: id === photo.id ? [] : [photoKey(id)],
+    }));
+  }
+
   removePhoto(id: string): Promise<void> {
     return this.write(async () => ({
       next: { ...this.record, photos: this.record.photos.filter((photo) => photo.id !== id) },

@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonNote, IonTitle, IonToolbar } from '@ionic/angular';
 import { allPassed, passed, photoStatus, ReportPhoto } from '../image-authenticity/image-authenticity.model';
 
@@ -17,6 +17,7 @@ export class ReportPhotosModalComponent {
   readonly closed = output<void>();
   readonly accepted = computed(() => this.photos().filter(passed).length);
   readonly valid = computed(() => allPassed(this.photos()));
+  readonly preview = signal<ReportPhoto | null>(null);
   readonly status = photoStatus;
   readonly isPassed = passed;
 }

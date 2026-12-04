@@ -8,3 +8,5 @@
 - Run npm run lint, npm run typecheck, npm run test:ci, npm run build. For device testing run npm run cap:sync then npm run cap:open. Verify real and synthetic non-sensitive images, retries, cancellation, mixed batch, draft restore, offline handling, form navigation and existing outbox.
 
 CI uses Node 22.22.2 to satisfy the locked jsdom test dependency engine. No package versions or production dependency changes are required for the feature.
+
+Replacement keeps the previous photo until a replacement is actually selected, then swaps its draft slot atomically and screens the replacement before allowing submission. The manager supports a larger photo preview. The modal, draft store, and page tests exercise accepted/rejected/offline scenarios, unchanged photos, replacement cancellation and count validation.

@@ -13,7 +13,7 @@
       <h2>Scanning your photo…</h2>
       <p aria-live="polite">{{ stage() }}</p>
       <ion-progress-bar type="indeterminate"></ion-progress-bar>
-      <ion-note>Photo {{ processed() + 1 }} of {{ total() }} · Checking image authenticity</ion-note>
+      <ion-note>Photo {{ currentIndex() }} of {{ total() }} · Checking image authenticity</ion-note>
     } @else {
       @if (hasRejected()) {
         <ion-icon class="result-icon" name="alert-circle-outline" color="danger"></ion-icon>

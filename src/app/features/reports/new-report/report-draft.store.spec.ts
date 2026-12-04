@@ -37,6 +37,18 @@ describe('ReportDraftStore (autosave of the New Report form)', () => {
     expect(await restored?.photos[0].blob.text()).toBe('original');
   });
 
+  it('replaces the original photo in place without reordering other photos', async () => {
+    const draft = launch();
+    await draft.addPhoto({ id: 'first', blob: new Blob(['old']), fileName: 'first.jpg', mimeType: 'image/jpeg' });
+    await draft.addPhoto({ id: 'second', blob: new Blob(['other']), fileName: 'second.jpg', mimeType: 'image/jpeg' });
+    await draft.replacePhoto('first', { id: 'new', blob: new Blob(['replacement']), fileName: 'new.jpg', mimeType: 'image/jpeg' });
+    const restored = await launch().load();
+    expect(restored?.photos.map(photo => photo.id)).toEqual(['new', 'second']);
+    expect(await restored?.photos[0].blob.text()).toBe('replacement');
+    expect(await restored?.photos[1].blob.text()).toBe('other');
+    expect(await TestBed.inject(LocalDbService).get(REPORTER_USER.id, 'draft/photo/first')).toBeUndefined();
+  });
+
   it('is per Reporter, and Discard removes it', async () => {
     const draft = launch();
     await draft.saveForm({ description: 'Mine' }, null);

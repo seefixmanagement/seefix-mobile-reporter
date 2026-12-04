@@ -12,6 +12,7 @@ import { REPORTER_USER, apiUrl, navControllerStub, provideNavControllerStub } fr
 import { ReportOutboxStore } from '../outbox/report-outbox.store';
 import { ReportsStore } from '../reports.store';
 import { NewReportPage } from './new-report.page';
+import { PhotoPickerService } from './photo-picker.service';
 
 describe('NewReportPage eligibility gate', () => {
   let store: ReportsStore;
@@ -121,6 +122,39 @@ describe('NewReportPage submit saves on the phone first', () => {
     ]);
     return page;
   }
+
+  it('keeps the original photo and form when replacement is cancelled', async () => {
+    const page = filledPage();
+    const original = page.photos()[0];
+    await page.replacePhoto(original);
+    expect(page.replacementId()).toBe(original.id);
+    expect(page.selectionPhotos()).toEqual([]);
+    expect(page.photos()).toEqual([original]);
+    page.closePhotoSelection();
+    expect(page.photoModal()).toBe('manage');
+    expect(page.replacementId()).toBeNull();
+    expect(page.photos()).toEqual([original]);
+    expect(page.form.value.description).toBe('Water leak near the stairs');
+  });
+
+  it('replaces in the original slot and blocks submission until the new photo passes', async () => {
+    const page = filledPage();
+    const original = page.photos()[0];
+    const release = vi.spyOn(TestBed.inject(PhotoPickerService), 'release').mockImplementation(() => undefined);
+    const other = { ...original, id: 'other' };
+    page.photos.set([original, other]);
+    await page.replacePhoto(original);
+    const replacement = { ...original, id: 'replacement', authenticity: undefined };
+    page.updatePhoto(replacement);
+    expect(page.photos().map(photo => photo.id)).toEqual(['replacement', 'other']);
+    expect(page.photosVerified()).toBe(false);
+    expect(page.acceptedCount()).toBe(1);
+    expect(release).toHaveBeenCalledWith(original);
+    page.updatePhoto({ ...replacement, authenticity: original.authenticity });
+    expect(page.photosVerified()).toBe(true);
+    page.photosCompleted();
+    expect(page.photoModal()).toBe('manage');
+  });
 
   it('does not submit an unverified image', async () => {
     const page = filledPage();

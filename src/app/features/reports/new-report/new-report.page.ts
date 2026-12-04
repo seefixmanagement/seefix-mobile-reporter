@@ -128,6 +128,9 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   readonly draftReady = signal(false);
   readonly formReady = signal(false);
   readonly photoModal = signal<'select' | 'manage' | null>(null);
+  readonly replacementId = signal<string | null>(null);
+  readonly selectionPhotos = computed(() => this.photos().filter(photo => photo.id !== this.replacementId()));
+  readonly selectionLimit = computed(() => this.replacementId() ? Math.min(this.maxImages, this.selectionPhotos().length + 1) : this.maxImages);
   readonly acceptedCount = computed(() => this.photos().filter(passed).length);
   readonly photosVerified = computed(() => allPassed(this.photos()));
   private initialGateStarted = false;
@@ -224,20 +227,22 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   // ---------------------------------------------------------------------------
 
   openPhotos(): void {
-    if (!this.submitting()) this.photoModal.set('manage');
+    if (!this.submitting()) { this.replacementId.set(null); this.photoModal.set('manage'); }
   }
 
   addPhoto(): void {
     if (this.submitting()) return;
+    this.replacementId.set(null);
     this.selectFromManage = true;
     this.photoModal.set('select');
   }
 
   async replacePhoto(photo: ReportPhoto): Promise<void> {
     if (this.submitting()) return;
-    if (!await this.confirm.confirm({ header: 'Replace photo?', message: 'Remove this photo and choose a new one to scan. Your report details and other photos are kept.', confirmText: 'Replace' })) return;
-    await this.removePhoto(photo);
-    this.addPhoto();
+    if (!await this.confirm.confirm({ header: 'Replace photo?', message: 'Choose a new photo to scan. The current photo stays attached until you select its replacement.', confirmText: 'Replace' })) return;
+    this.replacementId.set(photo.id);
+    this.selectFromManage = true;
+    this.photoModal.set('select');
   }
 
   async removePhoto(photo: ReportPhoto): Promise<void> {
@@ -253,6 +258,18 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
       return;
     }
     const existing = this.photos().some(item => item.id === photo.id);
+    const replaceId = this.replacementId();
+    if (!existing && replaceId) {
+      const original = this.photos().find(item => item.id === replaceId);
+      if (original) {
+        this.photos.update(items => items.map(item => item.id === replaceId ? photo : item));
+        this.replacementId.set(null);
+        this.picker.release(original);
+        void this.draft.replacePhoto(replaceId, photo);
+        return;
+      }
+      this.replacementId.set(null);
+    }
     if (!existing && this.remainingSlots() <= 0) { this.picker.release(photo); return; }
     this.photos.update(photos => existing ? photos.map(item => item.id === photo.id ? photo : item) : [...photos, photo]);
     // Save pending bytes as well as completed screening metadata; draft store serializes writes.
@@ -261,12 +278,14 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   photosCompleted(): void {
     if (!this.photosVerified()) return;
+    this.replacementId.set(null);
     this.formReady.set(true);
     this.photoModal.set(this.selectFromManage ? 'manage' : null);
     this.selectFromManage = false;
   }
 
   closePhotoSelection(save = false): void {
+    this.replacementId.set(null);
     if (this.selectFromManage) {
       this.selectFromManage = false;
       this.photoModal.set('manage');
@@ -280,6 +299,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   async photoModalDismissed(): Promise<void> {
     // Hardware Back / native dismissal must follow the same rules as toolbar Back.
     if (this.photoModal() !== null) {
+      this.replacementId.set(null);
       if (this.selectFromManage) {
         this.selectFromManage = false;
         this.photoModal.set(null);
