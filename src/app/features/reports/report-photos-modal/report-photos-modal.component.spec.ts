@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { ReportPhoto } from '../image-authenticity/image-authenticity.model';
 import { ReportPhotosModalComponent } from './report-photos-modal.component';
 
@@ -16,5 +17,26 @@ describe('ReportPhotosModalComponent', () => {
     fixture.componentRef.setInput('photos',[real]);
     expect(component.accepted()).toBe(1);
     expect(component.valid()).toBe(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.photo-tile')).toHaveLength(1);
+    expect(root.querySelectorAll('.remove-photo')).toHaveLength(1);
+    expect(root.querySelector('.add-tile')).not.toBeNull();
+    expect(root.querySelector('ion-footer')).toBeNull();
+    expect(root.textContent).not.toContain('Screening passed');
+    expect(root.textContent).not.toContain('Main photo');
+    const remove = vi.fn();
+    const add = vi.fn();
+    component.remove.subscribe(remove);
+    component.add.subscribe(add);
+    root.querySelector<HTMLElement>('.preview-button')?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.full-preview')).not.toBeNull();
+    component.preview.set(null);
+    fixture.detectChanges();
+    root.querySelector<HTMLElement>('.remove-photo')?.click();
+    expect(remove).toHaveBeenCalledWith(real);
+    root.querySelector<HTMLElement>('.add-tile')?.click();
+    expect(add).toHaveBeenCalledTimes(1);
   });
 });

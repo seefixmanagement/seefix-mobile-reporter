@@ -8,13 +8,14 @@ ion-note { display: block; line-height: 1.5; }
 .box ion-button { width: 100%; }
 .placeholder-icon { width: 34px; height: 34px; padding: 24px; border-radius: 50%; background: rgba(var(--ion-color-primary-rgb), .12); }
 .result-icon { align-self: center; font-size: 64px; }
-.photo-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 12px; }
-.photo-card { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--ion-color-light-shade); border-radius: 12px; padding: 8px; overflow: hidden; }
-.photo-card img { width: 100%; height: 120px; object-fit: contain; border-radius: 8px; }
-.photo-card small { overflow-wrap: anywhere; }
+.rejected-photos { display:flex; flex-direction:column; align-items:center; gap:18px; padding-block:8px; }
+.rejected-photo { display:flex; flex-direction:column; align-items:center; gap:4px; width:100%; }
+.rejected-photo img { display:block; width:auto; max-width:min(100%, 280px); max-height:36vh; object-fit:contain; border-radius:8px; }
+.rejected-photo small { color:var(--ion-color-medium-shade); overflow-wrap:anywhere; }
 .scan-preview { position: relative; overflow: hidden; border-radius: 16px; background: var(--ion-color-light); }
 .scan-preview img { display: block; width: 100%; max-height: 42vh; object-fit: contain; }
 .scan-line { position: absolute; left: 0; right: 0; height: 3px; background: var(--ion-color-primary); box-shadow: 0 0 18px var(--ion-color-primary); animation: sweep 2s ease-in-out infinite alternate; }
 @keyframes sweep { from { top: 4%; } to { top: 96%; } }
 @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
 .modal-actions { padding-block: 8px; }
+.modal-actions ion-button.regular { margin: 0; }

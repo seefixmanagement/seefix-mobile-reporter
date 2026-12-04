@@ -25,9 +25,13 @@ describe('SelectPictureModalComponent', () => {
     const component = fixture.componentInstance;
     const changed = vi.fn();
     const completed = vi.fn();
+    const closed = vi.fn();
+    const scanning = vi.fn();
+    component.closed.subscribe(closed);
+    component.scanningChanged.subscribe(scanning);
     component.changed.subscribe(changed);
     component.completed.subscribe(completed);
-    return {fixture,component,picker,scan,changed,completed};
+    return {fixture,component,picker,scan,changed,completed,closed,scanning};
   };
   it('automatically scans a picked photo and emits completion only after passing', async () => {
     const {component,scan,changed,completed} = setup([]);
@@ -36,6 +40,42 @@ describe('SelectPictureModalComponent', () => {
     expect(changed).toHaveBeenCalledWith(photo);
     expect(changed).toHaveBeenCalledWith({...photo,authenticity:accepted});
     expect(completed).toHaveBeenCalledTimes(1);
+  });
+  it('unlocks navigation before emitting successful completion and ignores Back while scanning', async () => {
+    const {component,scan,closed,completed,scanning} = setup([]);
+    let finish!: (result: ImageAuthenticityResult) => void;
+    scan.mockImplementationOnce(() => new Promise<ImageAuthenticityResult>(resolve => { finish = resolve; }));
+    const task = component.choose();
+    await vi.waitFor(() => expect(component.busy()).toBe(true));
+    component.close();
+    expect(closed).not.toHaveBeenCalled();
+    expect(scanning).toHaveBeenLastCalledWith(true);
+    component.completed.subscribe(() => expect(component.busy()).toBe(false));
+    finish(accepted);
+    await task;
+    expect(scanning.mock.calls).toEqual([[true],[false]]);
+    expect(completed).toHaveBeenCalledTimes(1);
+  });
+  it('hides previously accepted photos when selecting additional images', () => {
+    const {fixture,component} = setup([{...photo,authenticity:accepted}]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(component.pending()).toEqual([]);
+    expect(root.querySelector('.rejected-photos')).toBeNull();
+    expect(root.querySelector('ion-footer')).toBeNull();
+    expect(root.textContent).toContain('Take or choose a photo');
+    expect(root.textContent).not.toContain('Screening passed');
+  });
+  it('shows only the rejected photo and a regular Retry button', () => {
+    const rejected: ReportPhoto = {...photo,id:'bad',authenticity:{...accepted,status:'rejected',finalLabel:'AI-generated'}};
+    const {fixture} = setup([{...photo,authenticity:accepted},rejected]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.rejected-photo')).toHaveLength(1);
+    expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Retry');
+    expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(1);
+    expect(root.textContent).not.toContain('Screening passed');
+    expect(root.textContent).not.toContain('AI score:');
   });
   it('retains rejected photo preview and never emits completion', async () => {
     const result: ImageAuthenticityResult = {...accepted,status:'rejected',finalLabel:'AI-generated'};

@@ -128,6 +128,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   readonly draftReady = signal(false);
   readonly formReady = signal(false);
   readonly photoModal = signal<'select' | 'manage' | null>(null);
+  readonly scanningPhoto = signal(false);
+  readonly canDismissPhotoModal = async (): Promise<boolean> => !this.scanningPhoto();
   readonly replacementId = signal<string | null>(null);
   readonly selectionPhotos = computed(() => this.photos().filter(photo => photo.id !== this.replacementId()));
   readonly selectionLimit = computed(() => this.replacementId() ? Math.min(this.maxImages, this.selectionPhotos().length + 1) : this.maxImages);
@@ -278,6 +280,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   photosCompleted(): void {
     if (!this.photosVerified()) return;
+    this.scanningPhoto.set(false);
     this.replacementId.set(null);
     this.formReady.set(true);
     this.photoModal.set(this.selectFromManage ? 'manage' : null);
@@ -285,6 +288,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   closePhotoSelection(save = false): void {
+    if (this.scanningPhoto()) return;
     this.replacementId.set(null);
     if (this.selectFromManage) {
       this.selectFromManage = false;
@@ -297,6 +301,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   async photoModalDismissed(): Promise<void> {
+    this.scanningPhoto.set(false);
     // Hardware Back / native dismissal must follow the same rules as toolbar Back.
     if (this.photoModal() !== null) {
       this.replacementId.set(null);
@@ -601,6 +606,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   async canLeave(): Promise<boolean> {
+    if (this.scanningPhoto()) return false;
     if (this.saveDraftOnExit) { await this.saveDraftForm(); return true; }
     if (this.leavingToActiveReport || !this.hasUnsentChanges() || !this.session.isAuthenticated()) return true;
     const alert = await this.alerts.create({

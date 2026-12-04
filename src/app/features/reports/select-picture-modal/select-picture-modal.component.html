@@ -1,11 +1,11 @@
 <ion-header class="no-shadow">
   <ion-toolbar color="primary">
-    <ion-buttons slot="start"><ion-button (click)="close()" aria-label="Back"><ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
+    <ion-buttons slot="start"><ion-button (click)="close()" [disabled]="busy() || picking()" aria-label="Back"><ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
     <ion-title>Select Picture</ion-title>
   </ion-toolbar>
 </ion-header>
 <ion-content>
-  <div class="picture-body ion-padding content-container" [class.centered]="!photos().length || busy()">
+  <div class="picture-body ion-padding content-container" [class.centered]="!pending().length || busy()">
     @if (busy()) {
       @if (activePhoto(); as photo) {
         <div class="scan-preview"><img [src]="photo.previewUrl" alt="Photo being scanned" /><span class="scan-line"></span></div>
@@ -19,40 +19,30 @@
         <ion-icon class="result-icon" name="alert-circle-outline" color="danger"></ion-icon>
         <h2>Photo not accepted</h2>
         <p>AI detected that one or more photos may be artificially generated. Please use a real photo of the issue.</p>
-      } @else if (resultMode() || pending().length) {
+      } @else if (pending().length) {
         <ion-icon class="result-icon" name="information-circle-outline" color="warning"></ion-icon>
         <h2>{{ hasUnavailable() ? 'Unable to verify photo' : 'Choose another photo' }}</h2>
-        <p>Unverified photos cannot be submitted. Retry verification or replace the affected photos.</p>
+        <p>{{ hasUnavailable() ? 'Verification could not be completed. Please retry.' : 'Please choose a valid photo of the issue.' }}</p>
       } @else {
         <h2>Show us the issue</h2>
         <p>Take or choose a clear photo of the maintenance problem.</p>
       }
-      @if (photos().length) {
-        <div class="photo-grid">
-          @for (photo of photos(); track photo.id) {
-            <div class="photo-card">
-              <img [src]="photo.previewUrl" alt="Selected photo" />
-              <ion-note [color]="isPassed(photo) ? 'success' : 'warning'">{{ status(photo) }}</ion-note>
-              @if (photo.authenticity && photo.authenticity.aiScore !== null) {
-                <small>AI score: {{ photo.authenticity.aiScore | number:'1.2-2' }}%</small>
-              }
-              @if (photo.authenticity && photo.authenticity.confidence !== null) {
-                <small>Confidence: {{ photo.authenticity.confidence | number:'1.2-2' }}%</small>
-              }
+      @if (pending().length) {
+        <div class="rejected-photos">
+          @for (photo of pending(); track photo.id) {
+            <div class="rejected-photo">
+              <img [src]="photo.previewUrl" alt="Photo requiring verification" />
+              <ion-note color="warning">{{ status(photo) }}</ion-note>
               @if (photo.authenticity?.message; as detail) { <small>{{ detail }}</small> }
-              @if (!isPassed(photo)) {
-                <ion-button size="small" fill="clear" (click)="remove(photo)" [disabled]="picking()">Remove</ion-button>
-              }
             </div>
           }
         </div>
-      }
-      @if (!photos().length) {
+      } @else {
         <div class="box">
           <ion-icon class="placeholder-icon" name="camera-outline" color="primary" aria-hidden="true"></ion-icon>
           <h5>Take or choose a photo</h5>
           <ion-note>JPEG, PNG or WebP up to {{ maxUploadMb }} MB each</ion-note>
-          <ion-button fill="outline" shape="round" (click)="choose()" [disabled]="picking()">
+          <ion-button fill="outline" shape="round" (click)="choose()" [disabled]="picking() || remaining() <= 0">
             <ion-icon name="images-outline" slot="start"></ion-icon>Add photo
           </ion-button>
         </div>
@@ -62,16 +52,12 @@
     }
   </div>
 </ion-content>
-@if (!busy() && photos().length) {
+@if (!busy() && pending().length) {
   <ion-footer class="no-shadow"><ion-toolbar>
     <div class="ion-padding-horizontal modal-actions">
-      @if (pending().length) {
-        <ion-button expand="block" (click)="retry()" [disabled]="picking()"><ion-icon name="refresh-outline" slot="start"></ion-icon>Retry</ion-button>
-        @if (remaining() > 0) { <ion-button expand="block" fill="outline" (click)="choose()" [disabled]="picking()">Add photo</ion-button> }
-        @if (initial()) { <ion-button expand="block" fill="clear" (click)="close(true)">Save draft and close</ion-button> }
-      } @else {
-        @if (remaining() > 0) { <ion-button expand="block" fill="outline" (click)="choose()" [disabled]="picking()"><ion-icon name="images-outline" slot="start"></ion-icon>Add photo</ion-button> }
-        <ion-button expand="block" (click)="continue()">Continue</ion-button>
+      <ion-button class="regular" expand="block" (click)="retry()" [disabled]="picking()"><ion-icon name="refresh-outline" slot="start"></ion-icon>Retry</ion-button>
+      @if (initial() && hasUnavailable() && !hasRejected()) {
+        <ion-button expand="block" fill="clear" (click)="close(true)" [disabled]="picking()">Save draft and close</ion-button>
       }
     </div>
   </ion-toolbar></ion-footer>

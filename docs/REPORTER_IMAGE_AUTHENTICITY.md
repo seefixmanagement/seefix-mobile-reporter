@@ -10,3 +10,5 @@
 CI uses Node 22.22.2 to satisfy the locked jsdom test dependency engine. No package versions or production dependency changes are required for the feature.
 
 Replacement keeps the previous photo until a replacement is actually selected, then swaps its draft slot atomically and screens the replacement before allowing submission. The manager supports a larger photo preview. The modal, draft store, and page tests exercise accepted/rejected/offline scenarios, unchanged photos, replacement cancellation and count validation.
+
+UI refinement: the photo manager restores the original square image grid with exactly two columns, corner X controls, an in-grid camera Add tile and header Back. There is no success-results view or separate Done/Replace/Remove text buttons. Selection displays only pending/failed photos, opens the picker when adding from the manager, and returns automatically after successful verification. During scanning the header Back, modal dismissal and route guard are locked; unlock occurs before completion. Rejected results show the larger plain photo and a regular Retry footer button. Network failures retain the draft option.

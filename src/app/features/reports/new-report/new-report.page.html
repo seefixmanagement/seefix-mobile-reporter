@@ -184,12 +184,12 @@
   }
 </ion-content>
 
-<ion-modal [isOpen]="photoModal() !== null" [backdropDismiss]="true" (didDismiss)="photoModalDismissed()">
+<ion-modal class="report-photo-modal" [isOpen]="photoModal() !== null" [backdropDismiss]="!scanningPhoto()" [canDismiss]="canDismissPhotoModal" (didDismiss)="photoModalDismissed()">
   <ng-template>
     @if (photoModal() === 'select') {
-      <app-select-picture-modal [photos]="selectionPhotos()" [maxSelection]="selectionLimit()" [initial]="!formReady()" (changed)="updatePhoto($event)" (removed)="removePhoto($event)" (completed)="photosCompleted()" (closed)="closePhotoSelection()" (saved)="closePhotoSelection(true)"></app-select-picture-modal>
+      <app-select-picture-modal [photos]="selectionPhotos()" [maxSelection]="selectionLimit()" [initial]="!formReady()" [autoChoose]="formReady()" (scanningChanged)="scanningPhoto.set($event)" (changed)="updatePhoto($event)" (removed)="removePhoto($event)" (completed)="photosCompleted()" (closed)="closePhotoSelection()" (saved)="closePhotoSelection(true)"></app-select-picture-modal>
     } @else if (photoModal() === 'manage') {
-      <app-report-photos-modal [photos]="photos()" [maxImages]="maxImages" (add)="addPhoto()" (remove)="removePhoto($event)" (replace)="replacePhoto($event)" (closed)="photoModal.set(null)"></app-report-photos-modal>
+      <app-report-photos-modal [photos]="photos()" [maxImages]="maxImages" (add)="addPhoto()" (remove)="removePhoto($event)" (closed)="photoModal.set(null)"></app-report-photos-modal>
     }
   </ng-template>
 </ion-modal>

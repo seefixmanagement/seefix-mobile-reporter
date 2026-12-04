@@ -1,5 +1,4 @@
-import { Component, OnDestroy, computed, effect, inject, input, output, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActionSheetController, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonNote, IonProgressBar, IonTitle, IonToolbar } from '@ionic/angular';
 import { APP_ENVIRONMENT } from '../../../core/config/app-environment';
 import { ConnectivityService } from '../../../core/connectivity/connectivity.service';
@@ -11,7 +10,7 @@ import { allPassed, passed, photoStatus, ReportPhoto } from '../image-authentici
   selector: 'app-select-picture-modal',
   templateUrl: './select-picture-modal.component.html',
   styleUrls: ['./select-picture-modal.component.scss'],
-  imports: [DecimalPipe, IonHeader, IonToolbar, IonTitle, IonButtons, IonContent, IonFooter, IonButton, IonIcon, IonNote, IonProgressBar],
+  imports: [ IonHeader, IonToolbar, IonTitle, IonButtons, IonContent, IonFooter, IonButton, IonIcon, IonNote, IonProgressBar],
 })
 export class SelectPictureModalComponent implements OnDestroy {
   private readonly env = inject(APP_ENVIRONMENT);
@@ -21,10 +20,13 @@ export class SelectPictureModalComponent implements OnDestroy {
   private readonly connectivity = inject(ConnectivityService);
   readonly photos = input.required<ReportPhoto[]>();
   readonly initial = input(true);
+  /** Opening from the grid can immediately launch the existing camera/gallery action sheet. */
+  readonly autoChoose = input(false);
   readonly maxSelection = input<number | null>(null);
   readonly changed = output<ReportPhoto>();
   readonly removed = output<ReportPhoto>();
   readonly completed = output<void>();
+  readonly scanningChanged = output<boolean>();
   readonly closed = output<void>();
   readonly saved = output<void>();
   readonly busy = signal(false);
@@ -44,12 +46,20 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly hasRejected = computed(() => this.pending().some(photo => photo.authenticity?.status === 'rejected'));
   readonly hasUnavailable = computed(() => this.pending().some(photo => !['rejected', 'invalid'].includes(photo.authenticity?.status ?? '')));
   readonly status = photoStatus;
-  readonly isPassed = passed;
   private controller: AbortController | null = null;
   private destroyed = false;
   private resumeOnReconnect = false;
+  private autoChooseStarted = false;
 
   constructor() {
+    effect(() => {
+      if (this.autoChoose() && !this.autoChooseStarted) {
+        this.autoChooseStarted = true;
+        untracked(() => {
+          if (!this.pending().length && this.remaining() > 0) void this.choose();
+        });
+      }
+    });
     effect(() => {
       if (!this.offline() && this.resumeOnReconnect && !this.busy() && !this.picking()) {
         this.resumeOnReconnect = false;
@@ -97,13 +107,8 @@ export class SelectPictureModalComponent implements OnDestroy {
     else if (needsReplacement || !retained.length) await this.choose(retained);
     else if (allPassed(retained)) this.completed.emit();
   }
-  remove(photo: ReportPhoto): void {
-    if (!this.busy() && !this.picking()) this.removed.emit(photo);
-  }
-  continue(): void {
-    if (!this.busy() && allPassed(this.photos())) this.completed.emit();
-  }
   close(save = false): void {
+    if (this.busy() || this.picking()) return;
     this.controller?.abort();
     if (save) this.saved.emit(); else this.closed.emit();
   }
@@ -125,10 +130,12 @@ export class SelectPictureModalComponent implements OnDestroy {
     this.controller = new AbortController();
     const signal = this.controller.signal;
     this.busy.set(true);
+    this.scanningChanged.emit(true);
     this.resultMode.set(false);
     this.processed.set(0);
     this.total.set(pending.length);
     const completed = new Map<string, ReportPhoto>();
+    let shouldComplete = false;
     // One active upload per device: avoid bursting the free service; other users are independent.
     try {
       for (const photo of pending) {
@@ -149,13 +156,16 @@ export class SelectPictureModalComponent implements OnDestroy {
       }
       if (!signal.aborted && !this.destroyed) {
         const final = photos.map(photo => completed.get(photo.id) ?? photo);
-        if (allPassed(final)) this.completed.emit();
-        else this.resultMode.set(true);
+        shouldComplete = allPassed(final);
+        if (!shouldComplete) this.resultMode.set(true);
       }
     } finally {
       this.busy.set(false);
       this.activePhoto.set(null);
       this.controller = null;
+      this.scanningChanged.emit(false);
     }
+    // Unlock the modal before emitting completion, so Ionic cannot reject its dismissal.
+    if (shouldComplete && !this.destroyed && !signal.aborted) this.completed.emit();
   }
 }

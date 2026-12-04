@@ -156,6 +156,18 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(page.photoModal()).toBe('manage');
   });
 
+  it('blocks modal dismissal, page navigation and toolbar close while scanning', async () => {
+    const page = filledPage();
+    page.photoModal.set('select');
+    page.scanningPhoto.set(true);
+    expect(await page.canDismissPhotoModal()).toBe(false);
+    expect(await page.canLeave()).toBe(false);
+    page.closePhotoSelection();
+    expect(page.photoModal()).toBe('select');
+    page.scanningPhoto.set(false);
+    expect(await page.canDismissPhotoModal()).toBe(true);
+  });
+
   it('does not submit an unverified image', async () => {
     const page = filledPage();
     page.photos.update(photos => photos.map(photo => ({ ...photo, authenticity: undefined })));
