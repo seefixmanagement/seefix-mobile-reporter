@@ -91,7 +91,7 @@ describe('LocalReportPage (offline plan v3, P3)', () => {
     expect(draft?.record.form).toMatchObject({ description: item.fields.description, building: 'Old Building', buildingId: '__other__' });
     expect(await draft?.photos[0].blob.text()).toBe('original');
     expect(await TestBed.inject(LocalDbService).keys(REPORTER_USER.id, 'outbox/')).toEqual([]);
-    expect(nav.navigateForward).toHaveBeenCalledWith('/reports/new', { replaceUrl: true });
+    expect(nav.navigateForward).toHaveBeenCalledWith('/reports/new', { replaceUrl: true, queryParams: { from: 'reports' } });
   });
 
   it('Discard asks first; cancelling keeps it, confirming deletes it and its photos', async () => {

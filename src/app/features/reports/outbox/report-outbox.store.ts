@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { SessionStore } from '../../../core/auth/session.store';
+import type { ImageAuthenticityResult } from '../image-authenticity/image-authenticity.model';
 import { ActiveReportDto } from '../../../core/models/report.model';
 import { LocalDbService, LocalEntry } from '../../../core/storage/local-db.service';
 
@@ -30,6 +31,8 @@ export interface OutboxPhoto {
   size: number;
   /** SHA-256 of the original bytes (sent as imageDigests). */
   digest: string;
+  /** Local-only screening evidence; not part of the server payload. */
+  authenticity?: ImageAuthenticityResult;
   /** Set as soon as Cloudinary accepted the upload, so a retry does not upload it again. */
   publicId: string | null;
 }

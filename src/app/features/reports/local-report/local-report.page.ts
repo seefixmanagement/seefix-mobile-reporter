@@ -126,7 +126,7 @@ export class LocalReportPage implements OnDestroy {
       const draftKeys = await this.draft.seal();
       await this.outbox.returnToDraft(userId, item, async (photos) => draftEntriesFor(item, photos), draftKeys);
       this.draft.open();
-      await this.nav.navigateForward('/reports/new', { replaceUrl: true });
+      await this.nav.navigateForward('/reports/new', { replaceUrl: true, queryParams: { from: 'reports' } });
     } finally {
       release();
       this.busy.set(false);

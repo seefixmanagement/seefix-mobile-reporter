@@ -1,0 +1,35 @@
+import type { SelectedPhoto } from '../new-report/photo-picker.service';
+
+export type AuthenticityStatus = 'pending' | 'passed' | 'rejected' | 'inconclusive' | 'unavailable' | 'invalid';
+export interface ImageAuthenticityResult {
+  imageDigest: string;
+  detectionId: string | null;
+  status: AuthenticityStatus;
+  finalLabel: string | null;
+  aiScore: number | null;
+  confidence: number | null;
+  verifiedAt: string | null;
+  message?: string;
+  retryAt?: number;
+}
+export interface ReportPhoto extends SelectedPhoto {
+  authenticity?: ImageAuthenticityResult;
+}
+export function passed(photo: { authenticity?: ImageAuthenticityResult }): boolean {
+  const result = photo.authenticity;
+  return result?.status === 'passed' && result.finalLabel?.trim().toLowerCase() === 'real' &&
+    !!result.detectionId && /^[a-f0-9]{64}$/.test(result.imageDigest);
+}
+export function allPassed(photos: readonly ReportPhoto[]): boolean {
+  return photos.length > 0 && photos.every(passed);
+}
+export function photoStatus(photo: ReportPhoto): string {
+  switch (photo.authenticity?.status) {
+    case 'passed': return 'Screening passed';
+    case 'rejected': return 'Likely AI-generated';
+    case 'invalid': return 'Invalid image';
+    case 'inconclusive': return 'Inconclusive';
+    case 'unavailable': return 'Verification unavailable';
+    default: return 'Awaiting verification';
+  }
+}

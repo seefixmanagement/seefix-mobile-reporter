@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { IonFab, IonFabButton, IonIcon, NavController, ToastController } from '@ionic/angular';
 import { ReportOutboxStore } from '../../../features/reports/outbox/report-outbox.store';
 import { ReportsStore } from '../../../features/reports/reports.store';
@@ -20,6 +21,7 @@ import { ConfirmService } from '../../services/confirm.service';
 export class ReportFabComponent {
   private readonly store = inject(ReportsStore);
   private readonly nav = inject(NavController);
+  private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastController);
 
@@ -43,7 +45,7 @@ export class ReportFabComponent {
     const state = this.store.eligibility();
     // Allowed, or SEEFIX can't be asked right now (offline): the form opens and the report is saved on the phone.
     if (this.store.canStartReport()) {
-      await this.nav.navigateForward('/reports/new');
+      await this.nav.navigateForward('/reports/new', { queryParams: { from: this.router.url.startsWith('/tabs/reports') ? 'reports' : 'home' } });
       return;
     }
     if (this.outbox.hasUnsent()) {
@@ -68,7 +70,7 @@ export class ReportFabComponent {
         confirmText: 'Retry',
         cancelText: 'Close',
       });
-      if (retry && (await this.store.refreshEligibility()) === true) await this.nav.navigateForward('/reports/new');
+      if (retry && (await this.store.refreshEligibility()) === true) await this.nav.navigateForward('/reports/new', { queryParams: { from: this.router.url.startsWith('/tabs/reports') ? 'reports' : 'home' } });
       return;
     }
     const toast = await this.toasts.create({ message: 'Checking whether you can submit a report…', duration: 1800 });

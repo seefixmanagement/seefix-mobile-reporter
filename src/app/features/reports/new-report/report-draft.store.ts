@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { SessionStore } from '../../../core/auth/session.store';
 import { LocalDbService } from '../../../core/storage/local-db.service';
 import type { OutboxItem } from '../outbox/report-outbox.store';
+import type { ImageAuthenticityResult } from '../image-authenticity/image-authenticity.model';
 
 /** Building choice meaning "my location isn't listed": free-text building/floor/area. */
 export const OTHER_LOCATION = '__other__';
@@ -13,7 +14,7 @@ const photoKey = (id: string) => `draft/photo/${id}`;
 export interface DraftRecord {
   form: Record<string, string>;
   gps: { lat: number; lng: number; accuracy: number | null } | null;
-  photos: { id: string; fileName: string; mimeType: string }[];
+  photos: { id: string; fileName: string; mimeType: string; authenticity?: ImageAuthenticityResult }[];
   savedAt: string;
 }
 
@@ -22,6 +23,7 @@ export interface DraftPhoto {
   blob: Blob;
   fileName: string;
   mimeType: string;
+  authenticity?: ImageAuthenticityResult;
 }
 
 /**
@@ -72,10 +74,13 @@ export class ReportDraftStore {
   }
 
   addPhoto(photo: DraftPhoto): Promise<void> {
-    return this.write(async () => ({
-      next: { ...this.record, photos: [...this.record.photos, meta(photo)], savedAt: new Date().toISOString() },
-      extra: [{ key: photoKey(photo.id), value: await photo.blob.arrayBuffer() }],
-    }));
+    return this.write(async () => {
+      const exists = this.record.photos.some(item => item.id === photo.id);
+      return {
+        next: { ...this.record, photos: exists ? this.record.photos.map(item => item.id === photo.id ? meta(photo) : item) : [...this.record.photos, meta(photo)], savedAt: new Date().toISOString() },
+        extra: exists ? [] : [{ key: photoKey(photo.id), value: await photo.blob.arrayBuffer() }],
+      };
+    });
   }
 
   removePhoto(id: string): Promise<void> {
@@ -147,7 +152,7 @@ export function draftEntriesFor(
       roomOrArea: item.fields.roomOrArea ?? '',
     },
     gps: item.fields.gpsLat != null && item.fields.gpsLng != null ? { lat: item.fields.gpsLat, lng: item.fields.gpsLng, accuracy: null } : null,
-    photos: item.photos.map((photo, index) => ({ id: ids[index], fileName: photo.fileName, mimeType: photo.mimeType })),
+    photos: item.photos.map((photo, index) => ({ id: ids[index], fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}) })),
     savedAt: new Date().toISOString(),
   };
   return [{ key: RECORD_KEY, value: record }, ...photos.map((photo, index) => ({ key: photoKey(ids[index]), value: photo.bytes }))];
@@ -158,5 +163,5 @@ function emptyRecord(): DraftRecord {
 }
 
 function meta(photo: DraftPhoto): DraftRecord['photos'][number] {
-  return { id: photo.id, fileName: photo.fileName, mimeType: photo.mimeType };
+  return { id: photo.id, fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}) };
 }

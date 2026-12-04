@@ -1,0 +1,28 @@
+<ion-header class="no-shadow"><ion-toolbar color="primary">
+  <ion-buttons slot="start"><ion-button (click)="close.emit()" aria-label="Back"><ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
+  <ion-title>Photos of the Issue</ion-title>
+</ion-toolbar></ion-header>
+<ion-content><div class="ion-padding content-container">
+  <h2>Your photos</h2><ion-note>{{ accepted() }} of {{ maxImages() }} photos accepted. The first photo is the main image.</ion-note>
+  <div class="photo-grid">
+    @for (photo of photos(); track photo.id; let first = $first; let i = $index) {
+      <div class="photo-card">
+        <img [src]="photo.previewUrl" [alt]="'Photo ' + (i + 1)" />
+        <strong>{{ first ? 'Main photo' : 'Photo ' + (i + 1) }}</strong>
+        <ion-note [color]="isPassed(photo) ? 'success' : 'warning'">{{ status(photo) }}</ion-note>
+        <ion-button size="small" fill="outline" (click)="replace.emit(photo)">Replace</ion-button>
+        <ion-button size="small" fill="clear" color="danger" (click)="remove.emit(photo)">Remove</ion-button>
+      </div>
+    }
+  </div>
+  @if (photos().length < maxImages()) {
+    <ion-button expand="block" fill="outline" (click)="add.emit()"><ion-icon slot="start" name="images-outline"></ion-icon>Add photo</ion-button>
+  }
+  @if (!valid() && photos().length) {
+    <ion-button expand="block" fill="clear" (click)="add.emit()">Verify remaining photos</ion-button>
+  }
+  <ion-note>New or replaced photos must pass screening before submission.</ion-note>
+</div></ion-content>
+<ion-footer class="no-shadow"><ion-toolbar><div class="ion-padding-horizontal modal-actions">
+  <ion-button expand="block" (click)="close.emit()">Done</ion-button>
+</div></ion-toolbar></ion-footer>

@@ -1,0 +1,6 @@
+:host { display:flex; flex-direction:column; height:100%; }
+.photo-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:16px 0; }
+.photo-card { display:flex; flex-direction:column; gap:5px; padding:8px; border:1px solid var(--ion-color-light-shade); border-radius:12px; }
+.photo-card img { width:100%; height:140px; object-fit:contain; background:var(--ion-color-light); border-radius:8px; }
+ion-note { display:block; }
+.modal-actions { padding-block:8px; }

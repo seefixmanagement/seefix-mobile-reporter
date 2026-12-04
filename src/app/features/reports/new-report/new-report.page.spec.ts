@@ -117,10 +117,18 @@ describe('NewReportPage submit saves on the phone first', () => {
     const page = TestBed.runInInjectionContext(() => new NewReportPage());
     page.form.patchValue({ description: 'Water leak near the stairs', building: 'Old Building' });
     page.photos.set([
-      { id: 'p1', blob: new Blob(['original-bytes'], { type: 'image/jpeg' }), fileName: 'a.jpg', mimeType: 'image/jpeg', size: 14, previewUrl: '' },
+      { id: 'p1', blob: new Blob(['original-bytes'], { type: 'image/jpeg' }), fileName: 'a.jpg', mimeType: 'image/jpeg', size: 14, previewUrl: '', authenticity: { imageDigest: '8e338be649868e7c9e053212037e4bb0965ba7653e81b974bab76578bd59c80a', detectionId: 'test-id', status: 'passed', finalLabel: 'Real', aiScore: 3.33, confidence: 96.67, verifiedAt: '2026-12-05T00:00:00Z' } },
     ]);
     return page;
   }
+
+  it('does not submit an unverified image', async () => {
+    const page = filledPage();
+    page.photos.update(photos => photos.map(photo => ({ ...photo, authenticity: undefined })));
+    await page.submit();
+    expect(TestBed.inject(ReportOutboxStore).items()).toEqual([]);
+    expect(toasts[0]).toContain('verify');
+  });
 
   it('offline: saves the report and its original photo, says "saved on this device", never "submitted"', async () => {
     const page = filledPage();

@@ -1,7 +1,7 @@
 <ion-header class="no-shadow">
   <ion-toolbar color="primary">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/home"></ion-back-button>
+      <ion-back-button [defaultHref]="returnPath"></ion-back-button>
     </ion-buttons>
     <ion-title>Report an Issue</ion-title>
   </ion-toolbar>
@@ -55,84 +55,12 @@
         </app-empty-state>
       }
     }
-  } @else {
+  } @else if (formReady()) {
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate id="report-form" class="content-container">
     <div class="ion-padding fieldset">
-      <!-- 1. Photos -->
-      <h2 class="section-title">Photos of the issue <span class="required" aria-hidden="true">*</span></h2>
-      <p class="section-hint">Add 1–{{ maxImages }} clear photos. The first photo is the main image.</p>
-
-      @if (photos().length === 0) {
-        <div class="box" [class.invalid]="photoError()">
-          <ion-icon class="placeholder-icon" name="camera-outline" color="primary" aria-hidden="true"></ion-icon>
-          <h5>Take or choose a photo</h5>
-          <ion-note>JPEG, PNG or WebP up to {{ maxUploadMb }} MB each</ion-note>
-          <ion-button fill="outline" shape="round" (click)="addPhoto()" [disabled]="submitting()">
-            <ion-icon name="images-outline" slot="start" aria-hidden="true"></ion-icon>
-            Add photo
-          </ion-button>
-        </div>
-      } @else {
-        <div class="photo-grid">
-          @for (photo of photos(); track photo.id; let first = $first; let index = $index) {
-            <div class="photo-tile">
-              <img [src]="photo.previewUrl" [alt]="'Selected photo ' + (index + 1)" />
-              @if (first) {
-                <span class="primary-tag">Main</span>
-              }
-              <ion-button
-                class="remove-photo"
-                size="small"
-                fill="solid"
-                color="dark"
-                shape="round"
-                (click)="removePhoto(photo)"
-                [attr.aria-label]="'Remove photo ' + (index + 1)"
-              >
-                <ion-icon slot="icon-only" name="close-outline" aria-hidden="true"></ion-icon>
-              </ion-button>
-            </div>
-          }
-          @if (remainingSlots() > 0) {
-            <button type="button" class="add-tile" (click)="addPhoto()" [disabled]="submitting()" aria-label="Add photo">
-              <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
-              <span>Add</span>
-            </button>
-          }
-        </div>
-      }
-      @if (photoError()) {
-        <ion-note color="danger" class="form-error" role="alert">Add at least one photo of the issue.</ion-note>
-      }
-
-      <!-- 2–3. Details -->
-      <h2 class="section-title">Details</h2>
-      <ion-textarea
-        formControlName="description"
-        label="Describe the problem *"
-        labelPlacement="stacked"
-        fill="outline"
-        placeholder="What is damaged? Where is it? What did you notice?"
-        [autoGrow]="true"
-        [rows]="3"
-        [counter]="true"
-        [maxlength]="4000"
-        errorText="Describe the problem (at least 5 characters)"
-      ></ion-textarea>
-
-      <ion-textarea
-        formControlName="notes"
-        label="Additional details (optional)"
-        labelPlacement="stacked"
-        fill="outline"
-        placeholder="Anything else the Maintenance Team should know"
-        [autoGrow]="true"
-        [rows]="2"
-        [maxlength]="4000"
-      ></ion-textarea>
-
-      <!-- 4. Location -->
+      <!-- Location -->
       <h2 class="section-title">Location</h2>
+      <p class="section-hint">Where did this happen?</p>
 
       @if (referenceState() === 'loading') {
         <div class="inline-loading">
@@ -216,18 +144,63 @@
           Add my current location (optional)
         </ion-button>
       }
+
+      <!-- Details -->
+      <h2 class="section-title">Details</h2>
+      <ion-textarea
+        formControlName="description"
+        label="Describe the problem *"
+        labelPlacement="stacked"
+        fill="outline"
+        placeholder="What is damaged? Where is it? What did you notice?"
+        [autoGrow]="true"
+        [rows]="3"
+        [counter]="true"
+        [maxlength]="4000"
+        errorText="Describe the problem (at least 5 characters)"
+      ></ion-textarea>
+
+      <ion-textarea
+        formControlName="notes"
+        label="Additional details (optional)"
+        labelPlacement="stacked"
+        fill="outline"
+        placeholder="Anything else the Maintenance Team should know"
+        [autoGrow]="true"
+        [rows]="2"
+        [maxlength]="4000"
+      ></ion-textarea>
+
     </div>
   </form>
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="report-photo-fab">
+    <ion-fab-button (click)="openPhotos()" [disabled]="submitting()" [attr.aria-label]="'Manage photos, ' + acceptedCount() + ' accepted'">
+      <ion-icon name="images-outline"></ion-icon>
+      <ion-badge color="danger">{{ acceptedCount() }}</ion-badge>
+    </ion-fab-button>
+  </ion-fab>
+  } @else {
+    <div class="ion-padding"><ion-spinner name="dots" aria-label="Preparing photo selection"></ion-spinner></div>
   }
 </ion-content>
 
+<ion-modal [isOpen]="photoModal() !== null" [backdropDismiss]="true" (didDismiss)="photoModalDismissed()">
+  <ng-template>
+    @if (photoModal() === 'select') {
+      <app-select-picture-modal [photos]="photos()" [initial]="!formReady()" (changed)="updatePhoto($event)" (removed)="removePhoto($event)" (completed)="photosCompleted()" (closed)="closePhotoSelection()" (saved)="closePhotoSelection(true)"></app-select-picture-modal>
+    } @else if (photoModal() === 'manage') {
+      <app-report-photos-modal [photos]="photos()" [maxImages]="maxImages" (add)="addPhoto()" (remove)="removePhoto($event)" (replace)="replacePhoto($event)" (close)="photoModal.set(null)"></app-report-photos-modal>
+    }
+  </ng-template>
+</ion-modal>
+
 <!-- 6. Review & submit -->
-@if (unlocked()) {
+@if (unlocked() && formReady()) {
 <ion-footer class="no-shadow">
   <ion-toolbar>
     <div class="submit-bar ion-padding-horizontal content-container">
-      <ion-note>{{ photos().length }} of {{ maxImages }} photos{{ gps() ? ' • GPS attached' : '' }}</ion-note>
-      <ion-button class="regular" expand="block" (click)="submit()" [disabled]="submitting()">
+      <ion-note>{{ acceptedCount() }} of {{ maxImages }} photos accepted{{ gps() ? ' • GPS attached' : '' }}</ion-note>
+      <ion-button class="regular" expand="block" (click)="submit()" [disabled]="submitting() || !photosVerified()">
         @if (submitting()) {
           <ion-spinner name="dots" aria-label="Submitting"></ion-spinner>
         } @else {

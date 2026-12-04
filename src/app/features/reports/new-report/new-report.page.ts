@@ -2,8 +2,12 @@ import { Component, OnDestroy, computed, effect, inject, signal } from '@angular
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Geolocation } from '@capacitor/geolocation';
+import { ActivatedRoute } from '@angular/router';
 import {
-  ActionSheetController,
+  IonBadge,
+  IonFab,
+  IonFabButton,
+  IonModal,
   AlertController,
   IonBackButton,
   IonButton,
@@ -42,7 +46,10 @@ import { ReportAlreadyWaitingError, ReportOutboxStore, sha256Hex } from '../outb
 import { ReportSyncService } from '../outbox/report-sync.service';
 import { ReportsStore } from '../reports.store';
 import { HasPendingChanges } from './pending-changes.guard';
-import { ImageRejectedError, PhotoPermissionError, PhotoPickerService, SelectedPhoto } from './photo-picker.service';
+import { PhotoPickerService } from './photo-picker.service';
+import { allPassed, passed, ReportPhoto } from '../image-authenticity/image-authenticity.model';
+import { SelectPictureModalComponent } from '../select-picture-modal/select-picture-modal.component';
+import { ReportPhotosModalComponent } from '../report-photos-modal/report-photos-modal.component';
 import { OTHER_LOCATION, ReportDraftStore } from './report-draft.store';
 
 interface GpsFix {
@@ -73,6 +80,12 @@ interface GpsFix {
     IonButton,
     IonIcon,
     IonSpinner,
+    IonBadge,
+    IonFab,
+    IonFabButton,
+    IonModal,
+    SelectPictureModalComponent,
+    ReportPhotosModalComponent,
     EmptyStateComponent,
     ConnectivityBannerComponent,
   ],
@@ -88,7 +101,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   private readonly connectivity = inject(ConnectivityService);
   private readonly session = inject(SessionStore);
   private readonly nav = inject(NavController);
-  private readonly actionSheets = inject(ActionSheetController);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  get returnPath(): string { return this.route?.snapshot.queryParamMap.get('from') === 'reports' ? '/tabs/reports' : '/tabs/home'; }
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
   private readonly loadings = inject(LoadingController);
@@ -108,7 +122,16 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     roomOrArea: ['', [Validators.maxLength(200)]],
   });
 
-  readonly photos = signal<SelectedPhoto[]>([]);
+  readonly photos = signal<ReportPhoto[]>([]);
+  readonly draftReady = signal(false);
+  readonly formReady = signal(false);
+  readonly photoModal = signal<'select' | 'manage' | null>(null);
+  readonly acceptedCount = computed(() => this.photos().filter(passed).length);
+  readonly photosVerified = computed(() => allPassed(this.photos()));
+  private initialGateStarted = false;
+  private saveDraftOnExit = false;
+  private selectFromManage = false;
+  private closeInitial = false;
   readonly photosTouched = signal(false);
   readonly buildings = signal<BuildingDto[]>([]);
   readonly locations = signal<FacilityLocationDto[]>([]);
@@ -151,6 +174,12 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     effect(() => {
       if (this.reports.canStartReport()) this.unlocked.set(true);
     });
+    effect(() => {
+      if (!this.draftReady() || !this.unlocked() || this.initialGateStarted) return;
+      this.initialGateStarted = true;
+      if (this.photosVerified()) this.formReady.set(true);
+      else this.photoModal.set('select');
+    });
     this.form.controls.buildingId.valueChanges.pipe(takeUntilDestroyed()).subscribe((buildingId) => {
       this.form.controls.locationId.setValue('');
       this.locations.set([]);
@@ -164,7 +193,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.leavingToActiveReport = false;
     if (!this.unlocked()) void this.checkEligibility();
     if (this.referenceState() !== 'ready') void this.loadBuildings();
-    if (!this.draftChecked) void this.restoreDraft();
+    if (!this.draftChecked) void this.restoreDraft().finally(() => this.draftReady.set(true));
   }
 
   /** Pre-flight before any camera/gallery access: also covers direct deep links to /reports/new. */
@@ -181,7 +210,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   goBack(): void {
-    void this.nav.navigateBack('/tabs/home');
+    void this.nav.navigateBack(this.returnPath);
   }
 
   ngOnDestroy(): void {
@@ -192,55 +221,75 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   // Photos
   // ---------------------------------------------------------------------------
 
-  async addPhoto(): Promise<void> {
-    if (this.remainingSlots() <= 0) {
-      await this.toast(`You can add up to ${this.maxImages} photos.`);
+  openPhotos(): void {
+    if (!this.submitting()) this.photoModal.set('manage');
+  }
+
+  addPhoto(): void {
+    if (this.submitting()) return;
+    this.selectFromManage = true;
+    this.photoModal.set('select');
+  }
+
+  async replacePhoto(photo: ReportPhoto): Promise<void> {
+    if (this.submitting()) return;
+    if (!await this.confirm.confirm({ header: 'Replace photo?', message: 'Remove this photo and choose a new one to scan. Your report details and other photos are kept.', confirmText: 'Replace' })) return;
+    await this.removePhoto(photo);
+    this.addPhoto();
+  }
+
+  async removePhoto(photo: ReportPhoto): Promise<void> {
+    this.picker.release(photo);
+    this.photos.update(photos => photos.filter(item => item.id !== photo.id));
+    this.photosTouched.set(true);
+    await this.draft.removePhoto(photo.id);
+  }
+
+  updatePhoto(photo: ReportPhoto): void {
+    const existing = this.photos().some(item => item.id === photo.id);
+    if (!existing && this.remainingSlots() <= 0) { this.picker.release(photo); return; }
+    this.photos.update(photos => existing ? photos.map(item => item.id === photo.id ? photo : item) : [...photos, photo]);
+    // Save pending bytes as well as completed screening metadata; draft store serializes writes.
+    void this.draft.addPhoto(photo);
+  }
+
+  photosCompleted(): void {
+    if (!this.photosVerified()) return;
+    this.formReady.set(true);
+    this.photoModal.set(this.selectFromManage ? 'manage' : null);
+    this.selectFromManage = false;
+  }
+
+  closePhotoSelection(save = false): void {
+    if (this.selectFromManage) {
+      this.selectFromManage = false;
+      this.photoModal.set('manage');
       return;
     }
-    const sheet = await this.actionSheets.create({
-      header: 'Add a photo',
-      buttons: [
-        { text: 'Take Photo', icon: 'camera-outline', data: 'camera' },
-        { text: 'Choose from Gallery', icon: 'images-outline', data: 'gallery' },
-        { text: 'Cancel', role: 'cancel' },
-      ],
-    });
-    await sheet.present();
-    const { data } = await sheet.onDidDismiss<'camera' | 'gallery'>();
-    if (data === 'camera') await this.capture();
-    if (data === 'gallery') await this.pickFromGallery();
+    this.saveDraftOnExit = save;
+    this.closeInitial = !this.formReady();
+    this.photoModal.set(null);
   }
 
-  async removePhoto(photo: SelectedPhoto): Promise<void> {
-    this.picker.release(photo);
-    this.photos.update((photos) => photos.filter((item) => item.id !== photo.id));
-    this.photosTouched.set(true);
-    void this.draft.removePhoto(photo.id);
-  }
-
-  private async capture(): Promise<void> {
-    try {
-      const photo = await this.picker.takePhoto();
-      if (photo) this.addPhotos([photo]);
-    } catch (error) {
-      await this.handlePhotoError(error);
+  async photoModalDismissed(): Promise<void> {
+    // Hardware Back / native dismissal must follow the same rules as toolbar Back.
+    if (this.photoModal() !== null) {
+      if (this.selectFromManage) {
+        this.selectFromManage = false;
+        this.photoModal.set(null);
+        setTimeout(() => this.photoModal.set('manage'), 0);
+        return;
+      }
+      this.closeInitial = !this.formReady();
+      this.photoModal.set(null);
     }
-  }
-
-  private async pickFromGallery(): Promise<void> {
-    try {
-      const { photos, rejected } = await this.picker.chooseFromGallery(this.remainingSlots());
-      if (photos.length) this.addPhotos(photos);
-      if (rejected > 0) await this.toast(this.uploadRules());
-    } catch (error) {
-      await this.handlePhotoError(error);
+    if (!this.closeInitial) return;
+    this.closeInitial = false;
+    const left = await this.nav.navigateBack(this.returnPath);
+    if (!left) {
+      this.saveDraftOnExit = false;
+      this.photoModal.set('select');
     }
-  }
-
-  private addPhotos(added: SelectedPhoto[]): void {
-    const accepted = added.slice(0, this.remainingSlots());
-    this.photos.update((photos) => [...photos, ...accepted]);
-    for (const photo of accepted) void this.draft.addPhoto(photo);
   }
 
   // ---------------------------------------------------------------------------
@@ -264,14 +313,15 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.form.markAsDirty();
     this.gps.set(record.gps);
     this.photos.set(
-      photos.slice(0, this.maxImages).map((photo) => ({
+      await Promise.all(photos.slice(0, this.maxImages).map(async (photo) => ({
         id: photo.id,
         blob: photo.blob,
         fileName: photo.fileName,
         mimeType: photo.mimeType,
         size: photo.blob.size,
         previewUrl: URL.createObjectURL(photo.blob),
-      })),
+        authenticity: photo.authenticity?.imageDigest === await sha256Hex(await photo.blob.arrayBuffer()) ? photo.authenticity : undefined,
+      }))),
     );
     await this.toast('We restored the report you were writing.');
   }
@@ -279,16 +329,6 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   private saveDraftForm(): Promise<void> {
     if (this.submitted) return Promise.resolve();
     return this.draft.saveForm(this.form.getRawValue(), this.gps());
-  }
-
-  private async handlePhotoError(error: unknown): Promise<void> {
-    if (error instanceof PhotoPermissionError) {
-      await this.toast('Photo access is turned off. Allow camera and photo access for SEEFIX in your device settings.');
-    } else if (error instanceof ImageRejectedError) {
-      await this.toast(this.uploadRules());
-    } else {
-      await this.toast("We couldn't add that photo. Please try again.");
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -365,8 +405,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     if (this.submitting()) return; // in-flight lock
     this.form.markAllAsTouched();
     this.photosTouched.set(true);
-    if (this.form.invalid || this.photos().length === 0) {
-      await this.toast(this.photos().length === 0 ? 'Add at least one photo of the issue.' : 'Please complete the required fields.');
+    if (this.form.invalid || !this.photosVerified()) {
+      await this.toast(!this.photosVerified() ? 'Add and verify at least one photo of the issue.' : 'Please complete the required fields.');
       return;
     }
 
@@ -436,7 +476,9 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     const photos = await Promise.all(
       this.photos().map(async (photo) => {
         const bytes = await photo.blob.arrayBuffer();
-        return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest: await sha256Hex(bytes) };
+        const digest = await sha256Hex(bytes);
+        if (!passed(photo) || photo.authenticity?.imageDigest !== digest) throw new Error('Photo verification no longer matches the original bytes.');
+        return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest, authenticity: photo.authenticity };
       }),
     );
     const id = crypto.randomUUID();
@@ -459,11 +501,12 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
           gpsLat: fix?.lat ?? null,
           gpsLng: fix?.lng ?? null,
         },
-        photos: photos.map(({ bytes, mimeType, fileName, digest }) => ({
+        photos: photos.map(({ bytes, mimeType, fileName, digest, authenticity }) => ({
           fileName,
           mimeType,
           size: bytes.byteLength,
           digest,
+          authenticity,
           publicId: null,
         })),
         state: 'waiting',
@@ -531,6 +574,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   async canLeave(): Promise<boolean> {
+    if (this.saveDraftOnExit) { await this.saveDraftForm(); return true; }
     if (this.leavingToActiveReport || !this.hasUnsentChanges() || !this.session.isAuthenticated()) return true;
     const alert = await this.alerts.create({
       header: 'Discard this report?',
@@ -549,10 +593,6 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   formatSize(bytes: number): string {
     return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-
-  private uploadRules(): string {
-    return `Upload 1–${this.maxImages} JPEG, PNG or WebP photos (up to ${this.maxUploadMb} MB each).`;
   }
 
   private async toast(message: string, color?: 'success' | 'danger'): Promise<void> {
