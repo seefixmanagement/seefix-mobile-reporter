@@ -55,6 +55,8 @@ import { NotificationsStore } from '../../notifications/notifications.store';
 import { ReportsApiService } from '../reports.api.service';
 import { ReportsStore } from '../reports.store';
 import { CancelReportSheetComponent, isCancelSheetError } from './cancel-report-sheet/cancel-report-sheet.component';
+import { Animation, StatusBar, Style } from '@capacitor/status-bar';
+
 
 /** Business statuses before any human Maintenance Review decision. */
 const PRE_REVIEW_STATUSES = new Set(['SUBMITTED', 'PENDING_REVIEW']);
@@ -233,10 +235,12 @@ export class ReportDetailPage implements ViewWillEnter, ViewWillLeave, OnDestroy
 
   openImage(url: string): void {
     this.viewerImage.set(url);
+    StatusBar.setStyle({ style: Style.Light });
   }
 
   closeImage(): void {
     this.viewerImage.set(null);
+    StatusBar.setStyle({ style: Style.Dark });
   }
 
   /** `silent` keeps current content visible while re-fetching. */

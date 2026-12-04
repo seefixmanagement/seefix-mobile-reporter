@@ -4,7 +4,7 @@
 
 export const environment = {
   production: false,
-  apiBaseUrl: 'http://localhost:3000',
+  apiBaseUrl: 'https://seefix-api.vercel.app',
   requestTimeoutMs: 20000,
   uploadTimeoutMs: 120000,
   agentPollIntervalMs: 12000,

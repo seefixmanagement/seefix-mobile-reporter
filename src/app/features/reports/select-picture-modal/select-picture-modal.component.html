@@ -8,7 +8,7 @@
   </ion-toolbar>
 </ion-header>
 <ion-content>
-  <div class="picture-body ion-padding content-container" [class.centered]="!pending().length || busy()">
+  <div class="picture-body content-container" [class.centered]="!pending().length || busy()">
     @if (busy()) {
       <div class="picture-copy scan-copy">
         <h2>Scanning your photo…</h2>
