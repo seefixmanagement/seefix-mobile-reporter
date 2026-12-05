@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { SessionStore } from '../../../core/auth/session.store';
 import { LocalDbService } from '../../../core/storage/local-db.service';
 import type { OutboxItem } from '../outbox/report-outbox.store';
+import type { ImageDescription } from '../image-description/image-description.model';
 import type { ImageAuthenticityResult } from '../image-authenticity/image-authenticity.model';
 
 /** Building choice meaning "my location isn't listed": free-text building/floor/area. */
@@ -14,7 +15,7 @@ const photoKey = (id: string) => `draft/photo/${id}`;
 export interface DraftRecord {
   form: Record<string, string>;
   gps: { lat: number; lng: number; accuracy: number | null } | null;
-  photos: { id: string; fileName: string; mimeType: string; authenticity?: ImageAuthenticityResult }[];
+  photos: { id: string; fileName: string; mimeType: string; authenticity?: ImageAuthenticityResult; imageDescription?: ImageDescription }[];
   savedAt: string;
 }
 
@@ -24,6 +25,7 @@ export interface DraftPhoto {
   fileName: string;
   mimeType: string;
   authenticity?: ImageAuthenticityResult;
+  imageDescription?: ImageDescription;
 }
 
 /**
@@ -161,7 +163,7 @@ export function draftEntriesFor(
       roomOrArea: item.fields.roomOrArea ?? '',
     },
     gps: item.fields.gpsLat != null && item.fields.gpsLng != null ? { lat: item.fields.gpsLat, lng: item.fields.gpsLng, accuracy: null } : null,
-    photos: item.photos.map((photo, index) => ({ id: ids[index], fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}) })),
+    photos: item.photos.map((photo, index) => ({ id: ids[index], fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}), ...(photo.imageDescription ? { imageDescription: photo.imageDescription } : {}) })),
     savedAt: new Date().toISOString(),
   };
   return [{ key: RECORD_KEY, value: record }, ...photos.map((photo, index) => ({ key: photoKey(ids[index]), value: photo.bytes }))];
@@ -172,5 +174,5 @@ function emptyRecord(): DraftRecord {
 }
 
 function meta(photo: DraftPhoto): DraftRecord['photos'][number] {
-  return { id: photo.id, fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}) };
+  return { id: photo.id, fileName: photo.fileName, mimeType: photo.mimeType, ...(photo.authenticity ? { authenticity: photo.authenticity } : {}), ...(photo.imageDescription ? { imageDescription: photo.imageDescription } : {}) };
 }

@@ -3,6 +3,8 @@ import { ActionSheetController, IonButton, IonButtons, IonContent, IonFooter, Io
 import { APP_ENVIRONMENT } from '../../../core/config/app-environment';
 import { ConnectivityService } from '../../../core/connectivity/connectivity.service';
 import { ImageRejectedError, PhotoPermissionError, PhotoPickerService } from '../new-report/photo-picker.service';
+import { ImageDescriptionService } from '../image-description/image-description.service';
+import { descriptionForDigest } from '../image-description/image-description.model';
 import { ImageAuthenticityService } from '../image-authenticity/image-authenticity.service';
 import { allPassed, passed, photoStatus, ReportPhoto } from '../image-authenticity/image-authenticity.model';
 
@@ -17,6 +19,7 @@ export class SelectPictureModalComponent implements OnDestroy {
   private readonly picker = inject(PhotoPickerService);
   private readonly sheets = inject(ActionSheetController);
   private readonly detector = inject(ImageAuthenticityService);
+  private readonly describer = inject(ImageDescriptionService);
   private readonly connectivity = inject(ConnectivityService);
   readonly photos = input.required<ReportPhoto[]>();
   readonly initial = input(true);
@@ -41,6 +44,7 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly offline = computed(() => this.connectivity.state() === 'offline');
   readonly maxImages = computed(() => this.maxSelection() ?? this.env.maxReportImages);
   readonly maxUploadMb = this.env.maxUploadMb;
+  readonly descriptionEnabled = !!this.env.imageDescriptionEnabled;
   readonly remaining = computed(() => this.maxImages() - this.photos().length);
   readonly pending = computed(() => this.photos().filter(photo => !passed(photo)));
   readonly hasRejected = computed(() => this.pending().some(photo => photo.authenticity?.status === 'rejected'));
@@ -142,13 +146,20 @@ export class SelectPictureModalComponent implements OnDestroy {
         if (signal.aborted || this.destroyed) break;
         this.activePhoto.set(photo);
         this.stage.set('Uploading image…');
-        const result = await this.detector.scan(photo, (authenticity, stage) => {
+        // Start both independent requests together for this photo, retaining the existing
+        // one-photo-at-a-time limit and authenticity gate. The caption is best-effort.
+        const descriptionTask = this.describer.describe(photo, signal).catch(() => undefined);
+        const [result, imageDescription] = await Promise.all([this.detector.scan(photo, (authenticity, stage) => {
           if (signal.aborted || this.destroyed) return;
           this.stage.set(stage === 'uploading' ? 'Uploading image…' : 'Analyzing image…');
           this.changed.emit({ ...photo, authenticity });
-        }, signal);
+        }, signal), descriptionTask]);
         if (signal.aborted || this.destroyed) break;
+        const matched = descriptionForDigest(imageDescription, result.imageDigest)
+          ?? descriptionForDigest(photo.imageDescription, result.imageDigest);
         const updated = { ...photo, authenticity: result };
+        if (matched) updated.imageDescription = matched;
+        else delete updated.imageDescription;
         completed.set(photo.id, updated);
         this.changed.emit(updated);
         this.processed.update(count => count + 1);

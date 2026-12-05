@@ -3,6 +3,7 @@ import { environment } from '../../../environments/environment';
 
 export interface AppEnvironment {
   production: boolean;
+  imageDescriptionEnabled?: boolean;
   /** Origin of seefix-api without a trailing slash. */
   apiBaseUrl: string;
   requestTimeoutMs: number;
@@ -18,6 +19,7 @@ export const APP_ENVIRONMENT = new InjectionToken<AppEnvironment>('APP_ENVIRONME
   providedIn: 'root',
   factory: () => ({
     production: environment.production,
+    imageDescriptionEnabled: environment.imageDescriptionEnabled,
     apiBaseUrl: environment.apiBaseUrl.replace(/\/+$/, ''),
     requestTimeoutMs: environment.requestTimeoutMs,
     uploadTimeoutMs: environment.uploadTimeoutMs,

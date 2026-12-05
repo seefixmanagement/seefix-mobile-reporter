@@ -129,6 +129,36 @@ describe('Report outbox (offline plan v3, P2)', () => {
       }
     }
 
+    it('sends only matching captions as supplemental notes without changing saved reporter text', async () => {
+      const {store,http,lifecycle}=launch();
+      lifecycle._online.set(false);
+      const item=await saveTwoPhotoReport(store);
+      const originalNotes='Reporter notes.';
+      const caption = {provider:'deepai' as const, imageDigest:item.photos[0].digest, description:'A cracked wall.', generatedAt:'2026-12-05T00:00:00Z'};
+      const withDescriptions = {...item, fields:{...item.fields,notes:originalNotes}, photos:[
+        {...item.photos[0],imageDescription:caption},
+        {...item.photos[1],imageDescription:caption}
+      ]};
+      await store.update(REPORTER_USER.id,withDescriptions);
+      const draftEntries = draftEntriesFor(withDescriptions,[{bytes:bytes('photo-one')},{bytes:bytes('photo-two')}]);
+      const draftRecord = draftEntries.find(entry=>entry.key==='draft/record')?.value as {form:{notes:string};photos:{imageDescription?:unknown}[]};
+      expect(draftRecord.form.notes).toBe(originalNotes);
+      expect(draftRecord.photos[0].imageDescription).toEqual(caption);
+      const sync=TestBed.inject(ReportSyncService);
+      lifecycle._online.set(true);
+      const sending=sync.syncNow(true);
+      await sendAll(http);
+      const request=await nextRequest(http,REPORTS_URL);
+      expect(request.request.body.notes).toBe(originalNotes+'\n\nSupplemental AI image descriptions (DeepAI; unverified, not reporter statements):\nPhoto 1: A cracked wall.');
+      expect(request.request.body.description).toBe(item.fields.description);
+      expect(store.items()[0].fields.notes).toBe(originalNotes);
+      request.flush(CREATED);
+      await sending;
+      answerOtherRequests(http);
+      await settle();
+      answerOtherRequests(http);
+    });
+
     it('back online, it is sent with its clientReportId and photo digests, then removed from the phone', async () => {
       const { store, http, lifecycle } = launch();
       lifecycle._online.set(false);

@@ -47,6 +47,7 @@ import { ReportSyncService } from '../outbox/report-sync.service';
 import { ReportsStore } from '../reports.store';
 import { HasPendingChanges } from './pending-changes.guard';
 import { PhotoPickerService } from './photo-picker.service';
+import { descriptionForDigest } from '../image-description/image-description.model';
 import { allPassed, passed, ReportPhoto } from '../image-authenticity/image-authenticity.model';
 import { SelectPictureModalComponent } from '../select-picture-modal/select-picture-modal.component';
 import { ReportPhotosModalComponent } from '../report-photos-modal/report-photos-modal.component';
@@ -356,15 +357,19 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.form.markAsDirty();
     this.gps.set(record.gps);
     this.photos.set(
-      await Promise.all(photos.slice(0, this.maxImages).map(async (photo) => ({
-        id: photo.id,
-        blob: photo.blob,
-        fileName: photo.fileName,
-        mimeType: photo.mimeType,
-        size: photo.blob.size,
-        previewUrl: URL.createObjectURL(photo.blob),
-        authenticity: photo.authenticity?.imageDigest === await sha256Hex(await photo.blob.arrayBuffer()) ? photo.authenticity : undefined,
-      }))),
+      await Promise.all(photos.slice(0, this.maxImages).map(async (photo) => {
+        const digest = await sha256Hex(await photo.blob.arrayBuffer());
+        return {
+          id: photo.id,
+          blob: photo.blob,
+          fileName: photo.fileName,
+          mimeType: photo.mimeType,
+          size: photo.blob.size,
+          previewUrl: URL.createObjectURL(photo.blob),
+          authenticity: photo.authenticity?.imageDigest === digest ? photo.authenticity : undefined,
+          imageDescription: descriptionForDigest(photo.imageDescription, digest),
+        };
+      })),
     );
     await this.toast('We restored the report you were writing.');
   }
@@ -522,7 +527,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
         const bytes = await photo.blob.arrayBuffer();
         const digest = await sha256Hex(bytes);
         if (!passed(photo) || photo.authenticity?.imageDigest !== digest) throw new Error('Photo verification no longer matches the original bytes.');
-        return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest, authenticity: photo.authenticity };
+        return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest, authenticity: photo.authenticity, imageDescription: descriptionForDigest(photo.imageDescription, digest) };
       }),
     );
     const id = crypto.randomUUID();
@@ -545,12 +550,13 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
           gpsLat: fix?.lat ?? null,
           gpsLng: fix?.lng ?? null,
         },
-        photos: photos.map(({ bytes, mimeType, fileName, digest, authenticity }) => ({
+        photos: photos.map(({ bytes, mimeType, fileName, digest, authenticity, imageDescription }) => ({
           fileName,
           mimeType,
           size: bytes.byteLength,
           digest,
           authenticity,
+          ...(imageDescription ? { imageDescription } : {}),
           publicId: null,
         })),
         state: 'waiting',

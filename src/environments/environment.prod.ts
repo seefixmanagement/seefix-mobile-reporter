@@ -3,6 +3,8 @@
 
 export const environment = {
   production: true,
+  // Enable only after authorized provider access and live web/native checks.
+  imageDescriptionEnabled: false,
   apiBaseUrl: 'https://seefix-api.vercel.app',
   requestTimeoutMs: 20000,
   uploadTimeoutMs: 120000,

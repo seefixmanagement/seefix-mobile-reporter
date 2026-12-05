@@ -1,3 +1,4 @@
+import type { ImageDescription } from '../image-description/image-description.model';
 import type { SelectedPhoto } from '../new-report/photo-picker.service';
 
 export type AuthenticityStatus = 'pending' | 'passed' | 'rejected' | 'inconclusive' | 'unavailable' | 'invalid';
@@ -14,6 +15,7 @@ export interface ImageAuthenticityResult {
 }
 export interface ReportPhoto extends SelectedPhoto {
   authenticity?: ImageAuthenticityResult;
+  imageDescription?: ImageDescription;
 }
 export function passed(photo: { authenticity?: ImageAuthenticityResult }): boolean {
   const result = photo.authenticity;

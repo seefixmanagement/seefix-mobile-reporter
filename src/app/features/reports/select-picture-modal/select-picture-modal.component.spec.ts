@@ -4,6 +4,8 @@ import { ActionSheetController } from '@ionic/angular';
 import { vi } from 'vitest';
 import { ConnectivityService } from '../../../core/connectivity/connectivity.service';
 import { PhotoPickerService } from '../new-report/photo-picker.service';
+import { ImageDescriptionService } from '../image-description/image-description.service';
+import type { ImageDescription } from '../image-description/image-description.model';
 import { ImageAuthenticityService } from '../image-authenticity/image-authenticity.service';
 import { ImageAuthenticityResult, ReportPhoto } from '../image-authenticity/image-authenticity.model';
 import { SelectPictureModalComponent } from './select-picture-modal.component';
@@ -14,9 +16,11 @@ describe('SelectPictureModalComponent', () => {
   const setup = (initial: ReportPhoto[], result = accepted, offline = false) => {
     const picker = { takePhoto: vi.fn().mockResolvedValue(photo), chooseFromGallery: vi.fn().mockResolvedValue({ photos: [photo], rejected: 0 }), release: vi.fn() };
     const scan = vi.fn().mockResolvedValue(result);
+    const describe = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({imports:[SelectPictureModalComponent],providers:[
       {provide: PhotoPickerService, useValue:picker},
       {provide: ImageAuthenticityService, useValue:{scan}},
+      {provide: ImageDescriptionService, useValue:{describe}},
       {provide: ConnectivityService, useValue:{state:signal(offline?'offline':'online')}},
       {provide: ActionSheetController, useValue:{create:async()=>({present:async()=>undefined,onDidDismiss:async()=>({data:'gallery'})})}},
     ]});
@@ -31,7 +35,7 @@ describe('SelectPictureModalComponent', () => {
     component.scanningChanged.subscribe(scanning);
     component.changed.subscribe(changed);
     component.completed.subscribe(completed);
-    return {fixture,component,picker,scan,changed,completed,closed,scanning};
+    return {fixture,component,picker,scan,describe,changed,completed,closed,scanning};
   };
   it('automatically scans a picked photo and emits completion only after passing', async () => {
     const {component,scan,changed,completed} = setup([]);
@@ -40,6 +44,40 @@ describe('SelectPictureModalComponent', () => {
     expect(changed).toHaveBeenCalledWith(photo);
     expect(changed).toHaveBeenCalledWith({...photo,authenticity:accepted});
     expect(completed).toHaveBeenCalledTimes(1);
+  });
+  it('starts caption and authenticity concurrently, then attaches the digest-matched caption', async () => {
+    const {component, scan, describe, changed, completed} = setup([]);
+    let finishScan!: (result: ImageAuthenticityResult) => void;
+    let finishDescription!: (result: ImageDescription) => void;
+    scan.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve; }));
+    describe.mockImplementationOnce(() => new Promise(resolve => { finishDescription = resolve; }));
+    const task = component.choose();
+    await vi.waitFor(() => {
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(describe).toHaveBeenCalledTimes(1);
+    });
+    const caption: ImageDescription = {provider:'deepai', imageDigest:accepted.imageDigest, description:'Rubble covers the steps.', generatedAt:accepted.verifiedAt!};
+    finishDescription(caption);
+    expect(completed).not.toHaveBeenCalled();
+    finishScan(accepted);
+    await task;
+    expect(changed).toHaveBeenLastCalledWith({...photo, authenticity:accepted, imageDescription:caption});
+    expect(completed).toHaveBeenCalledTimes(1);
+  });
+  it('an unavailable or mismatched caption does not block an authentic photo', async () => {
+    const {component, describe, changed, completed} = setup([]);
+    describe.mockResolvedValueOnce({provider:'deepai',imageDigest:'b'.repeat(64),description:'Unrelated photo.',generatedAt:accepted.verifiedAt!});
+    await component.choose();
+    expect(changed).toHaveBeenLastCalledWith({...photo,authenticity:accepted});
+    expect(completed).toHaveBeenCalledTimes(1);
+  });
+  it('caption failure never bypasses authenticity rejection', async () => {
+    const rejected: ImageAuthenticityResult = {...accepted,status:'rejected',finalLabel:'AI-generated'};
+    const {component,describe,completed} = setup([],rejected);
+    describe.mockRejectedValueOnce(new Error('CORS'));
+    await component.choose();
+    expect(completed).not.toHaveBeenCalled();
+    expect(component.resultMode()).toBe(true);
   });
   it('unlocks navigation before emitting successful completion and ignores Back while scanning', async () => {
     const {component,scan,closed,completed,scanning} = setup([]);
@@ -89,10 +127,11 @@ describe('SelectPictureModalComponent', () => {
     expect(completed).not.toHaveBeenCalled();
   });
   it('keeps offline photos locally without running detector', async () => {
-    const {component,scan,changed,completed} = setup([],accepted,true);
+    const {component,scan,describe,changed,completed} = setup([],accepted,true);
     await component.choose();
     expect(changed).toHaveBeenCalledWith(photo);
     expect(scan).not.toHaveBeenCalled();
+    expect(describe).not.toHaveBeenCalled();
     expect(completed).not.toHaveBeenCalled();
     expect(component.message()).toContain('offline');
   });

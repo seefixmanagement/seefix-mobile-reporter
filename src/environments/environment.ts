@@ -4,6 +4,8 @@
 
 export const environment = {
   production: false,
+  // Experimental mobile caption requests for Ionic web testing.
+  imageDescriptionEnabled: true,
   apiBaseUrl: 'https://seefix-api.vercel.app',
   requestTimeoutMs: 20000,
   uploadTimeoutMs: 120000,

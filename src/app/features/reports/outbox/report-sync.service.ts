@@ -1,3 +1,4 @@
+import { notesWithDescriptions } from '../image-description/image-description.model';
 import { HttpContext } from '@angular/common/http';
 import { DestroyRef, Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -192,7 +193,7 @@ export class ReportSyncService {
       this.check(pin);
       const report = await firstValueFrom(
         this.api.createFromUploads(
-          item.fields,
+          { ...item.fields, notes: notesWithDescriptions(item.fields.notes, item.photos) },
           item.photos.map((photo) => photo.publicId as string),
           { clientReportId: item.id, imageDigests: item.photos.map((photo) => photo.digest) },
           auth,

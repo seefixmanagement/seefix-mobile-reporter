@@ -37,6 +37,15 @@ describe('ReportDraftStore (autosave of the New Report form)', () => {
     expect(await restored?.photos[0].blob.text()).toBe('original');
   });
 
+  it('retains a photo-bound supplemental caption through draft reopen', async () => {
+    const draft = launch();
+    const imageDescription = { provider:'deepai' as const, imageDigest:'a'.repeat(64), description:'Rubble covers the stairs.', generatedAt:'2026-12-05T00:00:00Z' };
+    await draft.addPhoto({ id:'p1', blob:new Blob(['original']), fileName:'a.jpg', mimeType:'image/jpeg', imageDescription });
+    const restored = await launch().load();
+    expect(restored?.photos[0].imageDescription).toEqual(imageDescription);
+    expect(await restored?.photos[0].blob.text()).toBe('original');
+  });
+
   it('replaces the original photo in place without reordering other photos', async () => {
     const draft = launch();
     await draft.addPhoto({ id: 'first', blob: new Blob(['old']), fileName: 'first.jpg', mimeType: 'image/jpeg' });
