@@ -309,16 +309,32 @@ p + p,
 }
 
 /* ===== Reporter cancellation ===== */
-.cancel-block {
-  margin-top: 12px;
-  padding-top: 12px;
+.cancel-footer {
   border-top: 1px solid var(--ion-color-light-shade);
 }
 
-.cancel-button {
-  margin: 8px 0 0;
-  text-transform: none;
-  font-weight: 600;
+.cancel-bar {
+  padding-block: 8px;
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.cancel-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ion-color-medium-shade);
+
+  ion-icon {
+    flex-shrink: 0;
+    font-size: 16px;
+  }
 }
 
 .cancel-reason {
