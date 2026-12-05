@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import { AlertController, ModalController } from '@ionic/angular';
+import { SuccessScreenService } from '../../../shared/services/success-screen.service';
 import { REPORT_4_DETAIL } from '../../../testing/fixtures/reports.fixture';
 import { provideNavControllerStub } from '../../../testing/test-helpers';
 import { toReportDetail } from '../report.mapper';
@@ -11,7 +13,12 @@ describe('ReportDetailPage cancellation footer', () => {
   function create() {
     TestBed.configureTestingModule({
       imports: [ReportDetailPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideNavControllerStub()],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideNavControllerStub(),
+        { provide: ModalController, useValue: { create: vi.fn() } },
+        { provide: AlertController, useValue: { create: vi.fn() } },
+        { provide: SuccessScreenService, useValue: { show: vi.fn() } },
+      ],
     });
     const fixture = TestBed.createComponent(ReportDetailPage);
     const report = toReportDetail(REPORT_4_DETAIL);
