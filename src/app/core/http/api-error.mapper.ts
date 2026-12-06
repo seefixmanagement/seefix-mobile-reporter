@@ -96,6 +96,11 @@ const CODE_COPY: Record<string, string> = {
   REPORT_NOT_FOUND: "This report doesn't exist or is no longer available.",
   NOTIFICATION_NOT_FOUND: 'This notification is no longer available.',
   IMAGE_REQUIRED: 'Add at least one photo of the issue.',
+  IMAGE_SUSPECTED_SYNTHETIC: 'Server screening flagged a photo as possibly synthetic. Edit this report and replace the flagged evidence with original photos.',
+  IMAGE_SCREENING_INCONCLUSIVE: 'Server screening could not confidently accept the photos. Edit the report and replace unclear evidence, or contact Maintenance for review.',
+  IMAGE_DIGEST_MISMATCH: 'An uploaded photo differs from the saved original. Edit this report and replace the affected photo.',
+  IMAGE_SCREENING_REQUIRED: 'Server photo verification is incomplete. Edit the report or retry later.',
+  IMAGE_SCREENING_UNAVAILABLE: 'Server photo screening is temporarily unavailable. Your saved report has not been submitted.',
   UNSUPPORTED_IMAGE_TYPE: ERROR_COPY.uploadInvalid,
   FILE_TOO_LARGE: ERROR_COPY.uploadInvalid,
   UPLOAD_ERROR: ERROR_COPY.uploadInvalid,
@@ -165,5 +170,5 @@ export function mapHttpError(error: unknown): AppError {
     return new AppError('VALIDATION', message, code, status);
   }
   if (status === 504 || status === 408) return new AppError('TIMEOUT', ERROR_COPY.timeout, code, status);
-  return new AppError('SERVER', ERROR_COPY.server, code, status);
+  return new AppError('SERVER', known ?? ERROR_COPY.server, code, status);
 }
