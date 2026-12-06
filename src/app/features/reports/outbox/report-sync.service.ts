@@ -263,6 +263,7 @@ export class ReportSyncService {
   }
 
   private reasonFor(error: AppError, uploadStep: boolean): OutboxReason {
+    if (error.code === 'IMAGE_SCREENING_UNAVAILABLE') return 'screening';
     if (error.kind === 'RATE_LIMITED') return 'busy';
     const state = this.connectivity.state();
     if (state === 'offline') return 'offline';
