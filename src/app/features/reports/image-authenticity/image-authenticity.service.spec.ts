@@ -52,4 +52,19 @@ describe('Detector request lifecycle (no external network)', () => {
     expect((await new ImageAuthenticityService().scan(photo, vi.fn(), new AbortController().signal)).status).toBe('unavailable');
     expect(request).toHaveBeenCalledTimes(1);
   });
+  it('never accepts a terminal PASS for another detector job',async()=>{
+    const request=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(json({id:'job-1',status:'pending'})).mockResolvedValueOnce(json({id:'job-2',status:'done',result:0,result_details:{is_valid:true,final_result:'Real',final_label_confidence:100}}));
+    const result=await new ImageAuthenticityService().scan(photo,vi.fn(),new AbortController().signal);
+    expect(result.status).toBe('unavailable');
+    expect(passed({authenticity:result})).toBe(false);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('aborted scans never upload or pass evidence',async()=>{
+    const request=vi.spyOn(globalThis,'fetch');
+    const controller=new AbortController();
+    controller.abort();
+    const result=await new ImageAuthenticityService().scan(photo,vi.fn(),controller.signal);
+    expect(passed({authenticity:result})).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
 });
