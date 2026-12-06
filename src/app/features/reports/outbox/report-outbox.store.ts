@@ -13,7 +13,7 @@ import { LocalDbService, LocalEntry } from '../../../core/storage/local-db.servi
  */
 export type OutboxState = 'waiting' | 'sending' | 'blocked' | 'attention';
 /** Why a `waiting` report hasn't been sent yet. */
-export type OutboxReason = 'offline' | 'slow' | 'server' | 'upload' | 'busy' | 'session' | null;
+export type OutboxReason = 'offline' | 'slow' | 'server' | 'upload' | 'busy' | 'session' | 'screening' | null;
 
 export interface OutboxFields {
   description: string;
