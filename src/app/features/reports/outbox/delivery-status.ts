@@ -5,6 +5,7 @@ const WAITING_REASONS: Record<Exclude<OutboxReason, null>, string> = {
   slow: 'Slow connection',
   server: "SEEFIX can't be reached",
   upload: "The photo upload service can't be reached",
+  screening: 'Server photo screening unavailable — will retry',
   busy: 'SEEFIX is busy',
   session: 'Sign in to send it',
 };
