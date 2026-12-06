@@ -275,6 +275,27 @@ describe('Report outbox (offline plan v3, P2)', () => {
       expect(item).toMatchObject({ state: 'waiting', reason: 'server', attempts: 1 });
     });
 
+    it('server synthetic verdict keeps the original report for editing, not retry', async () => {
+      const item = await failPostWith(422, {error:{code:'IMAGE_SUSPECTED_SYNTHETIC'}});
+      expect(item).toMatchObject({state:'attention',nextAttemptAt:null});
+      expect(item.message).toContain('possibly synthetic');
+      expect(item.photos.length).toBe(2);
+    });
+    it('inconclusive server screening requires attention without discarding evidence', async () => {
+      const item = await failPostWith(422, {error:{code:'IMAGE_SCREENING_INCONCLUSIVE'}});
+      expect(item).toMatchObject({state:'attention',nextAttemptAt:null});
+      expect(item.message).toContain('could not confidently accept');
+    });
+    it('digest mismatch is an edit-required conflict', async () => {
+      const item = await failPostWith(409, {error:{code:'IMAGE_DIGEST_MISMATCH'}});
+      expect(item).toMatchObject({state:'attention',nextAttemptAt:null});
+      expect(item.message).toContain('saved original');
+    });
+    it('provider unavailable keeps uploads and waits with screening-specific backoff', async () => {
+      const item = await failPostWith(503, {error:{code:'IMAGE_SCREENING_UNAVAILABLE'}});
+      expect(item).toMatchObject({state:'waiting',reason:'screening',attempts:1});
+      expect(item.photos.every(photo=>!!photo.publicId)).toBe(true);
+    });
     it('an expired session keeps it waiting for the same Reporter', async () => {
       const item = await failPostWith(401, { error: { code: 'INVALID_TOKEN' } });
       expect(item).toMatchObject({ state: 'waiting', reason: 'session' });
