@@ -4,7 +4,7 @@
 - Original bytes are preserved; the local screening result is bound to their SHA-256 digest. Existing accepted photos are reused, replaced photos are scanned, pending and rejected photos cannot be submitted. Old drafts without screening require verification. Already-submitted local outbox entries retain existing sync semantics.
 - If offline, rate-limited, invalid, unknown, or unavailable, show the corresponding state and allow retry/removal or save draft. Retry-After is honored. One image at a time per device to avoid bursts. Cancellation stops local polling; a provider job already sent may continue.
 - Native Capacitor HTTP is used only for detector requests, without global transport changes. Browser requests require provider CORS support. No SEEFIX authentication, user ID, GPS, description or report ID is sent. No key or secret is embedded.
-- This is client-side screening only, not server-enforced evidence. The API, database, Cloudinary contracts, Worker and Rust/Ollama remain unchanged. DeepAI integration requires provider permission, applicable image privacy/retention approval and authorized limits. Do not bypass rate limits.
+- This is client-side screening, not server-enforced evidence. The SEEFIX API now uses the same DeepAI upload/query protocol independently when server enforcement is approved and enabled; only its versioned-original checks can authorize autonomous operations. Web Admin uses the same client-side DeepAI protocol for completion photos. Existing Cloudinary contracts, Worker and Rust/Ollama require no detector changes. DeepAI integration requires provider permission, applicable image privacy/retention approval and authorized limits. Do not bypass rate limits.
 - Run npm run lint, npm run typecheck, npm run test:ci, npm run build. For device testing run npm run cap:sync then npm run cap:open. Verify real and synthetic non-sensitive images, retries, cancellation, mixed batch, draft restore, offline handling, form navigation and existing outbox.
 
 CI uses Node 22.22.2 to satisfy the locked jsdom test dependency engine. No package versions or production dependency changes are required for the feature.
@@ -66,3 +66,7 @@ Local tests mock provider HTTP responses and validate the data flow. Live
 DeepAI CORS/availability, real authenticity results, real Qwen speed/accuracy,
 and mobile-device behavior require a separate test; no live photos were sent in
 this implementation validation.
+
+## Unified screening (07 December 2026)
+
+DeepAI is the only authenticity screening provider in the current release. The Mobile Reporter flow and endpoints are retained. The API independently checks uploaded original bytes using the same protocol; its server approval switch is separate from the device feedback and is off until approved. Web Admin screens completion evidence before upload. This preserves client/server trust separation; when server enforcement is enabled both client and server will scan the image. No custom detector deployment or separate detector model is required. Provider authorization, privacy, actual rate limits, CORS and accuracy must be verified; no promise of free or unlimited programmatic use. Client results alone cannot authorize routing or completion.
