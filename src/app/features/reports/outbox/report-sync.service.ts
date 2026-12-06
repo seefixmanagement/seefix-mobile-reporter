@@ -24,7 +24,7 @@ export const RETRY_BACKOFF_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
 const MAX_REUPLOADS = 2;
 /**
  * Server codes meaning "these uploaded photos can't be used": upload them again from the phone.
- * Accepted deviation from plan v3 (owner, Oct 14): all of the report's photos are re-uploaded, not only the
+ * Accepted deviation from the synchronization plan (owner, Oct 14): all of the report's photos are re-uploaded, not only the
  * affected one, because these errors don't say which upload failed; it is rare and at most 5 photos.
  */
 const REUPLOAD_CODES = new Set(['UPLOAD_NOT_FOUND', 'UPLOAD_ALREADY_USED', 'UPLOAD_NOT_ALLOWED']);
@@ -226,7 +226,7 @@ export class ReportSyncService {
     }
   }
 
-  /** Retry vs stop (plan v3, section 6). */
+  /** Retry vs stop (synchronization plan, section 6). */
   private afterFailure(item: OutboxItem, error: unknown): OutboxItem {
     const uploadStep = error instanceof UploadStepError;
     const appError = uploadStep ? error.appError : mapHttpError(error);
