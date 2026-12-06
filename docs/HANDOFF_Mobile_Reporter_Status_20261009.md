@@ -5,7 +5,7 @@
 **Audience:** the next development agent / orchestrator continuing this **existing** app. Do **not** scaffold a new project.  
 **Repository:** `C:\Development\seefixmanagement\seefix-mobile-reporter` · GitHub `erwin-io/seefix-mobile-reporter` · branch `main`  
 **Git state:** only the initial commit exists; **all work is uncommitted** (product-owner instruction: never commit, stage, reset, stash or discard without explicit permission).  
-**Contracts implemented:** `SEEFIX-MOBILE-REPORTER-DESIGN-001` v1 (reporting), v2 (account enhancement), v3.1 as-built (`SEEFIX_Reporter_Mobile_Complete_Implementation_Guide_v3_1_AsBuilt_Cancellation_20261009.md`: cancellation + one active report), plus the product-owner decisions in §5.  
+**Contracts implemented:** `SEEFIX-MOBILE-REPORTER-DESIGN-001` v1 (reporting), v2 (account enhancement), 09 Oct 2026 as-built cancellation and single-active-report guide (historical design revision 3.1), plus the product-owner decisions in §5.  
 **Backend:** `seefix-api` (Node/Express, port 3000) — **never modified by mobile work**.
 
 ---

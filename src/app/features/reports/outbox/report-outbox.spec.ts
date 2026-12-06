@@ -68,7 +68,7 @@ async function saveTwoPhotoReport(store: ReportOutboxStore) {
   return item;
 }
 
-describe('Report outbox (offline plan v3, P2)', () => {
+describe('Report outbox (offline reporting, outbox handling)', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('saves the details and original photos on the phone, and they survive closing the app', async () => {

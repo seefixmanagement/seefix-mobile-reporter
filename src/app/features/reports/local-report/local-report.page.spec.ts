@@ -13,7 +13,7 @@ import { OutboxItem, ReportOutboxStore } from '../outbox/report-outbox.store';
 import { ReportSyncService } from '../outbox/report-sync.service';
 import { LocalReportPage } from './local-report.page';
 
-describe('LocalReportPage (offline plan v3, P3)', () => {
+describe('LocalReportPage (offline reporting, local report handling)', () => {
   let nav: ReturnType<typeof navControllerStub>;
   let confirmAnswer: boolean;
   let outbox: ReportOutboxStore;
