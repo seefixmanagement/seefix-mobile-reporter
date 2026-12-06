@@ -82,7 +82,7 @@
         <app-detail-card
           icon="people-outline"
           color="tertiary"
-          eyebrow="Maintenance review"
+          [eyebrow]="report.decisionSource === 'AUTOMATED_POLICY' ? 'Approved policy decision' : 'Maintenance review'"
           [title]="isHumanScreening() ? report.screening.title : reviewDecisionLabel()"
         >
           @if (isHumanScreening()) {
@@ -121,9 +121,9 @@
           @if (agentActive()) {
             <p class="meta-line">AI assessment in progress. This page updates automatically.</p>
           } @else if (screeningIsHistorical()) {
-            <p class="meta-line">This was a preliminary check. The Maintenance Team has since reviewed your report.</p>
+            <p class="meta-line">This was a preliminary check. A maintenance decision has since been recorded.</p>
           } @else if (report.screening.source === 'AI_PRELIMINARY') {
-            <p class="meta-line">Final decisions belong to the Maintenance Team.</p>
+            <p class="meta-line">Final decisions require an approved maintenance policy or authorized human review.</p>
           }
         </app-detail-card>
       }
@@ -274,8 +274,7 @@
 
 @if (detail()?.canCancel) {
   <ion-footer class="no-shadow cancel-footer">
-    <ion-toolbar>
-      <div class="cancel-bar ion-padding-horizontal content-container">
+    <div class="cancel-bar ion-padding-horizontal content-container">
         <p class="cancel-hint" id="cancel-report-hint">
           <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
           <span>You can cancel this report until the Maintenance Team reviews it.</span>
@@ -292,7 +291,6 @@
           <ion-icon slot="start" name="close-circle-outline" aria-hidden="true"></ion-icon>
           Cancel report
         </ion-button>
-      </div>
-    </ion-toolbar>
+    </div>
   </ion-footer>
 }

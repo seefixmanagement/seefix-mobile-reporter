@@ -73,6 +73,7 @@ export interface CreateReportResponse {
  * Only the columns the Reporter UI reads are typed; others are ignored.
  */
 export interface ReportRecordDto {
+  decisionSource?: 'AUTOMATED_POLICY' | 'HUMAN_REVIEW' | null;
   Id: string;
   ReportNo: string;
   Status: ReportStatus | string;
@@ -236,6 +237,7 @@ export interface TimelineEvent {
 }
 
 export interface ReportDetail {
+  decisionSource?: 'AUTOMATED_POLICY' | 'HUMAN_REVIEW' | null;
   id: string;
   reportNo: string;
   status: string;

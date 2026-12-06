@@ -311,6 +311,8 @@ p + p,
 /* ===== Reporter cancellation ===== */
 .cancel-footer {
   border-top: 1px solid var(--ion-color-light-shade);
+  background: var(--ion-background-color, #fff);
+  padding-bottom: var(--ion-safe-area-bottom, 0px);
 }
 
 .cancel-bar {

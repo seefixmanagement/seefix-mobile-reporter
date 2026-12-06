@@ -61,6 +61,7 @@ export function toReportDetail(dto: ReportDetailResponse): ReportDetail {
     status: r.Status,
     agentStatus: r.AgentStatus ?? null,
     scopeDecision: r.ScopeDecision ?? null,
+    ...(r.decisionSource ? {decisionSource:r.decisionSource}:{}),
     description: r.Description ?? null,
     notes: r.Notes ?? null,
     locationText: locationText([r.Building, r.Floor, r.RoomOrArea]),

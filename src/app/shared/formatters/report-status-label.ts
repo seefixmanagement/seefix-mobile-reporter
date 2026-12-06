@@ -22,14 +22,14 @@ const STATUS_META: Record<string, StatusMeta> = {
   },
   PENDING_REVIEW: {
     label: 'Awaiting maintenance review',
-    description: 'The initial screening is done. The Maintenance Team will review your report next.',
+    description: 'The initial screening is done. Your report is awaiting an authorized maintenance decision.',
     icon: 'hourglass-outline',
     color: 'warning',
     group: 'ongoing',
   },
   ROUTED_INTERNAL: {
     label: 'Approved for internal maintenance',
-    description: 'The Maintenance Team approved this for internal repair.',
+    description: 'This report was approved for internal repair.',
     icon: 'construct-outline',
     color: 'primary',
     group: 'ongoing',
@@ -85,7 +85,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   },
   REWORK_REQUIRED: {
     label: 'Additional work required',
-    description: 'A supervisor asked for additional work before closing.',
+    description: 'Additional work is required before closing.',
     icon: 'refresh-outline',
     color: 'warning',
     group: 'ongoing',
@@ -106,7 +106,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   },
   NO_ACTION: {
     label: 'No action required',
-    description: 'The Maintenance Team reviewed your report and no maintenance action is required.',
+    description: 'An authorized maintenance decision determined no maintenance action is required.',
     icon: 'remove-circle-outline',
     color: 'medium',
     group: 'closed',

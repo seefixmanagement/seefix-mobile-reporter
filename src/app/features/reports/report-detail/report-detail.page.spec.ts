@@ -33,7 +33,7 @@ describe('ReportDetailPage cancellation footer', () => {
     fixture.detectChanges();
     const footer = root.querySelector('ion-footer.cancel-footer');
     const button = footer?.querySelector<HTMLElement>('ion-button.regular');
-    expect(footer?.textContent).toContain('You can cancel this report until the Maintenance Team reviews it.');
+    expect(footer?.querySelector('.cancel-hint')?.textContent).toContain('You can cancel this report until the Maintenance Team reviews it.');
     expect(button?.getAttribute('fill')).toBe('outline');
     expect(button?.getAttribute('color')).toBe('danger');
     expect(button?.textContent).toContain('Cancel report');
