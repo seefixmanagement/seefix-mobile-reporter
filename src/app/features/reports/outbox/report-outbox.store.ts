@@ -18,6 +18,7 @@ export type OutboxReason = 'offline' | 'slow' | 'server' | 'upload' | 'busy' | '
 export interface OutboxFields {
   description: string;
   notes: string | null;
+  evidenceReviewRequested?: boolean;
   locationId: string | null;
   building: string | null;
   floor: string | null;

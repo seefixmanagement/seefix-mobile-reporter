@@ -20,6 +20,7 @@ export interface NewReportPayload {
   images: { blob: Blob; fileName: string }[];
   description: string;
   notes?: string | null;
+  evidenceReviewRequested?: boolean;
   locationId?: string | null;
   building?: string | null;
   floor?: string | null;
@@ -87,6 +88,7 @@ export class ReportsApiService {
         imagePublicIds,
         description: trimmed(payload.description),
         notes: trimmed(payload.notes),
+        ...(payload.evidenceReviewRequested === true ? {evidenceReviewRequested:true} : {}),
         locationId: useLocationId ? payload.locationId : undefined,
         building: useLocationId ? undefined : trimmed(payload.building),
         floor: useLocationId ? undefined : trimmed(payload.floor),

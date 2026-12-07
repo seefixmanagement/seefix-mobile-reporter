@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import { inspectImageQuality } from './image-quality';
+vi.mock('./image-quality', async importOriginal => ({ ...(await importOriginal<typeof import('./image-quality')>()), inspectImageQuality: vi.fn(async () => ({version:'quality-v1',status:'PASS',brightness:140,sharpness:500,reasons:[]})) }));
 import { finalResult, ImageAuthenticityService, UPLOAD, QUERY } from './image-authenticity.service';
 import { ReportPhoto } from './image-authenticity.model';
 import { ImageAuthenticityResult, passed } from './image-authenticity.model';
@@ -27,6 +29,12 @@ describe('Detector request lifecycle (no external network)', () => {
   const photo: ReportPhoto = { id: 'p1', blob: new Blob(['original-bytes'], {type: 'image/jpeg'}), fileName: 'photo.jpg', mimeType:'image/jpeg', size:14, previewUrl:'' };
   const json = (value: unknown, status = 200, headers: Record<string,string> = {}) => new Response(JSON.stringify(value), {status, headers});
   afterEach(() => vi.restoreAllMocks());
+  it('poor quality never calls DeepAI and remains review-only', async()=>{
+    vi.mocked(inspectImageQuality).mockResolvedValueOnce({version:'quality-v1',status:'REVIEW',brightness:10,sharpness:0,reasons:['TOO_DARK','TOO_BLURRY']});
+    const request=vi.spyOn(globalThis,'fetch');
+    const result=await new ImageAuthenticityService().scan(photo,vi.fn(),new AbortController().signal);
+    expect(result.status).toBe('quality_review');expect(passed({authenticity:result})).toBe(false);expect(request).not.toHaveBeenCalled();
+  });
   it('uploads before querying and waits through analyzing', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json({id:'job-1',status:'pending'})).mockResolvedValueOnce(json({id:'job-1',status:'analyzing',result:null})).mockResolvedValueOnce(json({id:'job-1',status:'done',result:18.1884765625,result_details:{is_valid:true,final_result:'Real',final_label_confidence:81.8115234375}}));
     const update = vi.fn();

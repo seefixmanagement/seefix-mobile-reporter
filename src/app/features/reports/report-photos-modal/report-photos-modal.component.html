@@ -16,6 +16,7 @@
             <button type="button" class="preview-button" (click)="preview.set(photo)" [attr.aria-label]="'Preview photo ' + (i + 1)">
               <img [src]="photo.previewUrl" [alt]="'Photo ' + (i + 1)" />
             </button>
+            @if (reviewOnly()) { <small>{{ statusLabel(photo) }}</small> }
             <ion-button class="remove-photo" size="small" fill="solid" color="dark" shape="round" (click)="remove.emit(photo)" [attr.aria-label]="'Remove photo ' + (i + 1)">
               <ion-icon name="close-outline" slot="icon-only" aria-hidden="true"></ion-icon>
             </ion-button>

@@ -48,9 +48,10 @@ import { ReportsStore } from '../reports.store';
 import { HasPendingChanges } from './pending-changes.guard';
 import { PhotoPickerService } from './photo-picker.service';
 import { descriptionForDigest } from '../image-description/image-description.model';
-import { allPassed, passed, ReportPhoto } from '../image-authenticity/image-authenticity.model';
+import { allPassed, passed, ReportPhoto, reviewable, canRequestReview } from '../image-authenticity/image-authenticity.model';
 import { SelectPictureModalComponent } from '../select-picture-modal/select-picture-modal.component';
 import { ReportPhotosModalComponent } from '../report-photos-modal/report-photos-modal.component';
+import { QUALITY_VERSION } from '../image-authenticity/image-quality';
 import { OTHER_LOCATION, ReportDraftStore } from './report-draft.store';
 
 interface GpsFix {
@@ -134,9 +135,12 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   readonly replacementId = signal<string | null>(null);
   readonly selectionPhotos = computed(() => this.photos().filter(photo => photo.id !== this.replacementId()));
   readonly selectionLimit = computed(() => this.replacementId() ? Math.min(this.maxImages, this.selectionPhotos().length + 1) : this.maxImages);
-  readonly acceptedPhotos = computed(() => this.photos().filter(passed));
+  readonly evidenceReviewRequested = signal(false);
+  readonly acceptedPhotos = computed(() => this.photos().filter(photo => passed(photo) || (this.evidenceReviewRequested() && reviewable(photo))));
   readonly acceptedCount = computed(() => this.acceptedPhotos().length);
   readonly photosVerified = computed(() => allPassed(this.photos()));
+  readonly photosReady = computed(() => this.photosVerified() || (this.evidenceReviewRequested() && canRequestReview(this.photos())));
+  readonly humanReview = computed(() => !this.photosVerified() && this.evidenceReviewRequested() && canRequestReview(this.photos()));
   private initialGateStarted = false;
   private saveDraftOnExit = false;
   private selectFromManage = false;
@@ -255,7 +259,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   /** Unaccepted selections are temporary scan candidates, never attachments in the photo manager. */
   private discardUnacceptedPhotos(): void {
-    for (const photo of this.photos().filter(photo => !passed(photo))) void this.removePhoto(photo);
+    for (const photo of this.photos().filter(photo => !passed(photo) && !(this.evidenceReviewRequested() && reviewable(photo)))) void this.removePhoto(photo);
   }
 
   async removePhoto(photo: ReportPhoto): Promise<void> {
@@ -289,8 +293,15 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     void this.draft.addPhoto(photo);
   }
 
+  async requestEvidenceReview(): Promise<void> {
+    if(this.scanningPhoto() || this.submitting() || !canRequestReview(this.photos())) return;
+    const ok=await this.confirm.confirm({header:'Submit for human verification?',message:'These photographs are not authenticated. Maintenance staff must independently verify the concern; the images cannot authorize autonomous maintenance. Retake a clearer photo when possible.',confirmText:'Continue for review'});
+    if(!ok || this.scanningPhoto() || !canRequestReview(this.photos())) return;
+    this.evidenceReviewRequested.set(true);
+    this.photosCompleted();
+  }
   photosCompleted(): void {
-    if (!this.photosVerified()) return;
+    if (!this.photosReady()) return;
     this.scanningPhoto.set(false);
     this.replacementId.set(null);
     this.formReady.set(true);
@@ -366,7 +377,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
           mimeType: photo.mimeType,
           size: photo.blob.size,
           previewUrl: URL.createObjectURL(photo.blob),
-          authenticity: photo.authenticity?.imageDigest === digest ? photo.authenticity : undefined,
+          authenticity: photo.authenticity?.imageDigest === digest && photo.authenticity?.quality?.version === QUALITY_VERSION ? photo.authenticity : undefined,
           imageDescription: descriptionForDigest(photo.imageDescription, digest),
         };
       })),
@@ -454,8 +465,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     if (this.submitting()) return; // in-flight lock
     this.form.markAllAsTouched();
     this.photosTouched.set(true);
-    if (this.form.invalid || !this.photosVerified()) {
-      await this.toast(!this.photosVerified() ? 'Add and verify at least one photo of the issue.' : 'Please complete the required fields.');
+    if (this.form.invalid || !this.photosReady()) {
+      await this.toast(!this.photosReady() ? 'Add a verified photo or explicitly request human review.' : 'Please complete the required fields.');
       return;
     }
 
@@ -466,15 +477,15 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     const offline = this.connectivity.state() === 'offline';
     const confirmed = await this.confirm
       .confirm({
-        header: 'Submit report?',
+        header: this.humanReview() ? 'Submit for human review?' : 'Submit report?',
         message:
           `Your report with ${photoCount} photo${photoCount === 1 ? '' : 's'} will be saved on this phone and sent to ` +
           `the Maintenance Team${offline ? " when you're back online" : ''}. ` +
-          'You can only have one active report at a time, and you can cancel it until the Maintenance Team reviews it.',
+          'You can only have one active report at a time, and you can cancel it until the Maintenance Team reviews it.' + (this.humanReview() ? ' Evidence is unverified and cannot authorize autonomous work.' : ''),
         confirmText: 'Submit',
       })
       .finally(() => (this.confirmingSubmit = false));
-    if (!confirmed || this.submitting()) return;
+    if (!confirmed || this.submitting() || !this.photosReady()) return;
 
     this.submitting.set(true);
     const loading = await this.loadings.create({ message: 'Saving report…', backdropDismiss: false });
@@ -522,11 +533,12 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     const value = this.form.getRawValue();
     const useFacility = !this.manualLocation() && !!value.locationId;
     const fix = this.gps();
+    const reviewOnly=this.humanReview();
     const photos = await Promise.all(
       this.photos().map(async (photo) => {
         const bytes = await photo.blob.arrayBuffer();
         const digest = await sha256Hex(bytes);
-        if (!passed(photo) || photo.authenticity?.imageDigest !== digest) throw new Error('Photo verification no longer matches the original bytes.');
+        if ((!passed(photo) && !(reviewOnly && reviewable(photo))) || photo.authenticity?.imageDigest !== digest) throw new Error('Photo verification no longer matches the original bytes.');
         return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest, authenticity: photo.authenticity, imageDescription: descriptionForDigest(photo.imageDescription, digest) };
       }),
     );
@@ -543,6 +555,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
         fields: {
           description: value.description,
           notes: value.notes || null,
+          ...(reviewOnly?{evidenceReviewRequested:true}:{}),
           locationId: useFacility ? value.locationId : null,
           building: useFacility ? null : this.manualBuildingName(value.building, value.buildingId),
           floor: useFacility ? null : value.floor || null,

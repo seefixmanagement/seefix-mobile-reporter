@@ -6,7 +6,7 @@ import { ImageRejectedError, PhotoPermissionError, PhotoPickerService } from '..
 import { ImageDescriptionService } from '../image-description/image-description.service';
 import { descriptionForDigest } from '../image-description/image-description.model';
 import { ImageAuthenticityService } from '../image-authenticity/image-authenticity.service';
-import { allPassed, passed, photoStatus, ReportPhoto } from '../image-authenticity/image-authenticity.model';
+import { allPassed, passed, photoStatus, ReportPhoto, canRequestReview } from '../image-authenticity/image-authenticity.model';
 
 @Component({
   selector: 'app-select-picture-modal',
@@ -29,6 +29,8 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly changed = output<ReportPhoto>();
   readonly removed = output<ReportPhoto>();
   readonly completed = output<void>();
+  readonly reviewRequested = output<void>();
+  readonly canReview = computed(() => canRequestReview(this.photos()));
   readonly scanningChanged = output<boolean>();
   readonly closed = output<void>();
   readonly saved = output<void>();
@@ -48,7 +50,7 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly remaining = computed(() => this.maxImages() - this.photos().length);
   readonly pending = computed(() => this.photos().filter(photo => !passed(photo)));
   readonly hasRejected = computed(() => this.pending().some(photo => photo.authenticity?.status === 'rejected'));
-  readonly hasUnavailable = computed(() => this.pending().some(photo => !['rejected', 'invalid'].includes(photo.authenticity?.status ?? '')));
+  readonly hasUnavailable = computed(() => this.pending().some(photo => !['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? '')));
   readonly status = photoStatus;
   private controller: AbortController | null = null;
   private destroyed = false;
@@ -102,14 +104,17 @@ export class SelectPictureModalComponent implements OnDestroy {
     if (this.busy() || this.picking()) return;
     // A rejected or invalid image must be replaced, not repeatedly resubmitted to the detector.
     const photos = this.photos();
-    const needsReplacement = photos.some(photo => ['rejected', 'invalid'].includes(photo.authenticity?.status ?? ''));
-    for (const photo of photos) if (['rejected', 'invalid'].includes(photo.authenticity?.status ?? '')) this.removed.emit(photo);
-    const retained = photos.filter(photo => !['rejected', 'invalid'].includes(photo.authenticity?.status ?? ''));
+    const needsReplacement = photos.some(photo => ['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
+    for (const photo of photos) if (['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? '')) this.removed.emit(photo);
+    const retained = photos.filter(photo => !['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
     this.resultMode.set(false);
     this.message.set('');
     if (retained.some(photo => !passed(photo))) await this.scan(retained);
     else if (needsReplacement || !retained.length) await this.choose(retained);
     else if (allPassed(retained)) this.completed.emit();
+  }
+  requestReview(): void {
+    if(!this.busy() && !this.picking() && this.canReview()) this.reviewRequested.emit();
   }
   close(save = false): void {
     if (this.busy() || this.picking()) return;
@@ -123,7 +128,7 @@ export class SelectPictureModalComponent implements OnDestroy {
 
   private async scan(photos: ReportPhoto[]): Promise<void> {
     if (this.busy() || this.destroyed) return;
-    const pending = photos.filter(photo => !passed(photo) && !['rejected', 'invalid'].includes(photo.authenticity?.status ?? ''));
+    const pending = photos.filter(photo => !passed(photo) && !['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
     if (this.offline()) {
       this.resumeOnReconnect = true;
       this.resultMode.set(true);
@@ -145,15 +150,13 @@ export class SelectPictureModalComponent implements OnDestroy {
       for (const photo of pending) {
         if (signal.aborted || this.destroyed) break;
         this.activePhoto.set(photo);
-        this.stage.set('Uploading image…');
-        // Start both independent requests together for this photo, retaining the existing
-        // one-photo-at-a-time limit and authenticity gate. The caption is best-effort.
-        const descriptionTask = this.describer.describe(photo, signal).catch(() => undefined);
-        const [result, imageDescription] = await Promise.all([this.detector.scan(photo, (authenticity, stage) => {
+        this.stage.set('Checking image quality…');
+        const result = await this.detector.scan(photo, (authenticity, stage) => {
           if (signal.aborted || this.destroyed) return;
           this.stage.set(stage === 'uploading' ? 'Uploading image…' : 'Analyzing image…');
           this.changed.emit({ ...photo, authenticity });
-        }, signal), descriptionTask]);
+        }, signal);
+        const imageDescription = result.status === 'passed' && !signal.aborted ? await this.describer.describe(photo, signal).catch(() => undefined) : undefined;
         if (signal.aborted || this.destroyed) break;
         const matched = descriptionForDigest(imageDescription, result.imageDigest)
           ?? descriptionForDigest(photo.imageDescription, result.imageDigest);

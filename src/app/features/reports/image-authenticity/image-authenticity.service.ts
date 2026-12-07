@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { sha256Hex } from '../outbox/report-outbox.store';
 import { ImageAuthenticityResult, ReportPhoto } from './image-authenticity.model';
+import { inspectImageQuality, qualityMessage, QUALITY_VERSION } from './image-quality';
 
 const BASE = 'https://api.deepai.org';
 export const UPLOAD = BASE + '/ai-image-detector-upload';
@@ -83,8 +84,11 @@ export class ImageAuthenticityService {
     let current: ImageAuthenticityResult = { imageDigest: '', detectionId: null, status: 'pending', finalLabel: null, aiScore: null, confidence: null, verifiedAt: null };
     try {
       current.imageDigest = await abortable(photo.blob.arrayBuffer().then(sha256Hex), active);
+      try { current.quality = await abortable(inspectImageQuality(photo.blob, active), active); }
+      catch { if(active.aborted) throw new DOMException('Cancelled','AbortError'); return {...current,status:'invalid',message:'Image cannot be decoded safely. Choose a different photo.'}; }
+      if(current.quality.status !== 'PASS') return {...current,status:'quality_review',message:qualityMessage(current.quality)};
       const previous = photo.authenticity;
-      if (previous?.imageDigest === current.imageDigest && previous.status === 'passed' && previous.finalLabel?.toLowerCase() === 'real' && previous.detectionId && percent(previous.aiScore) !== null && percent(previous.confidence) !== null) return previous;
+      if (previous?.imageDigest === current.imageDigest && previous.quality?.version === QUALITY_VERSION && previous.quality.status === 'PASS' && previous.status === 'passed' && previous.finalLabel?.toLowerCase() === 'real' && previous.detectionId && percent(previous.aiScore) !== null && percent(previous.confidence) !== null) return previous;
       // Resume a pending job instead of re-uploading. A terminal inconclusive result requires a new scan.
       if (previous?.imageDigest === current.imageDigest && ['pending', 'unavailable'].includes(previous.status)) current.detectionId = previous.detectionId;
       if (Date.now() < Math.max(this.retryAt, previous?.retryAt ?? 0)) throw new ProviderError(429, Math.max(this.retryAt, previous?.retryAt ?? 0));

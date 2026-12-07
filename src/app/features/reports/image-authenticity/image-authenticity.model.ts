@@ -1,7 +1,8 @@
 import type { ImageDescription } from '../image-description/image-description.model';
 import type { SelectedPhoto } from '../new-report/photo-picker.service';
+import type { ImageQuality } from './image-quality';
 
-export type AuthenticityStatus = 'pending' | 'passed' | 'rejected' | 'inconclusive' | 'unavailable' | 'invalid';
+export type AuthenticityStatus = 'pending' | 'passed' | 'rejected' | 'inconclusive' | 'unavailable' | 'invalid' | 'quality_review';
 export interface ImageAuthenticityResult {
   imageDigest: string;
   detectionId: string | null;
@@ -12,6 +13,7 @@ export interface ImageAuthenticityResult {
   verifiedAt: string | null;
   message?: string;
   retryAt?: number;
+  quality?: ImageQuality;
 }
 export interface ReportPhoto extends SelectedPhoto {
   authenticity?: ImageAuthenticityResult;
@@ -27,9 +29,18 @@ export function passed(photo: { authenticity?: ImageAuthenticityResult }): boole
 export function allPassed(photos: readonly ReportPhoto[]): boolean {
   return photos.length > 0 && photos.every(passed);
 }
+/** A manual-review attachment is not a PASS; its digest must still match at submission. */
+export function reviewable(photo: { authenticity?: ImageAuthenticityResult }): boolean {
+  const r = photo.authenticity;
+  return !!r && /^[a-f0-9]{64}$/.test(r.imageDigest) && ['quality_review','rejected','inconclusive','unavailable'].includes(r.status);
+}
+export function canRequestReview(photos: readonly ReportPhoto[]): boolean {
+  return photos.length > 0 && photos.some(reviewable) && photos.every(photo => passed(photo) || reviewable(photo));
+}
 export function photoStatus(photo: ReportPhoto): string {
   switch (photo.authenticity?.status) {
     case 'passed': return 'Screening passed';
+    case 'quality_review': return 'Image quality needs review';
     case 'rejected': return 'Likely AI-generated';
     case 'invalid': return 'Invalid image';
     case 'inconclusive': return 'Inconclusive';

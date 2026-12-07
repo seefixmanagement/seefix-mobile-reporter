@@ -24,16 +24,16 @@
         @if (hasRejected()) {
           <ion-icon class="result-icon" name="alert-circle-outline" color="danger"></ion-icon>
           <h2>Photo not accepted</h2>
-          <p>AI detected that one or more photos may be artificially generated. Please use a real photo of the issue.</p>
+          <p>DeepAI flagged one or more photos as possibly AI-generated. Retake the photo or request human verification if the concern is genuine.</p>
         } @else if (pending().length) {
           <ion-icon class="result-icon" name="information-circle-outline" color="warning"></ion-icon>
           <h2>{{ hasUnavailable() ? 'Unable to verify photo' : 'Choose another photo' }}</h2>
-          <p>{{ hasUnavailable() ? 'Verification could not be completed. Please retry.' : 'Please choose a valid photo of the issue.' }}</p>
+          <p>{{ hasUnavailable() ? 'Verification could not be completed. Please retry or request human review.' : 'Please choose a valid photo of the issue.' }}</p>
         } @else {
           <h2>Show us the issue</h2>
           <p>Take or choose a clear photo of the maintenance problem.</p>
         }
-        <ion-note class="privacy-note">Selected images are sent to DeepAI for authenticity screening{{ descriptionEnabled ? ' and an optional description' : '' }}. Avoid sensitive or personal content. AI screening can make mistakes.</ion-note>
+        <ion-note class="privacy-note">Selected images are checked locally for quality before sending to DeepAI for authenticity screening{{ descriptionEnabled ? ' and an optional description' : '' }}. Avoid sensitive or personal content. AI screening can make mistakes.</ion-note>
         @if (message()) { <p role="alert">{{ message() }}</p> }
       </div>
       @if (pending().length) {
@@ -63,6 +63,9 @@
   <ion-footer class="no-shadow result-footer" [class.has-draft-action]="initial() && hasUnavailable() && !hasRejected()"><ion-toolbar>
     <div class="ion-padding-horizontal modal-actions">
       <ion-button class="regular portrait-retry" expand="block" (click)="retry()" [disabled]="picking()"><ion-icon name="refresh-outline" slot="start"></ion-icon>Retry</ion-button>
+      @if (canReview()) {
+        <ion-button expand="block" fill="outline" (click)="requestReview()" [disabled]="picking()">Continue for human review</ion-button>
+      }
       @if (initial() && hasUnavailable() && !hasRejected()) {
         <ion-button expand="block" fill="clear" (click)="close(true)" [disabled]="picking()">Save draft and close</ion-button>
       }

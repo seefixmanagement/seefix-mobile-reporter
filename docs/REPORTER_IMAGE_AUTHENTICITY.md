@@ -70,3 +70,7 @@ this implementation validation.
 ## Unified screening (07 December 2026)
 
 DeepAI is the only authenticity screening provider in the current release. The Mobile Reporter flow and endpoints are retained. The API independently checks uploaded original bytes using the same protocol; its server approval switch is separate from the device feedback and is off until approved. Web Admin screens completion evidence before upload. This preserves client/server trust separation; when server enforcement is enabled both client and server will scan the image. No custom detector deployment or separate detector model is required. Provider authorization, privacy, actual rate limits, CORS and accuracy must be verified; no promise of free or unlimited programmatic use. Client results alone cannot authorize routing or completion.
+
+## Local quality and human verification
+
+Before DeepAI, the app decodes original JPEG/PNG/WebP, bounds dimensions and checks mean brightness and Laplacian variance at up to 640 pixels. Poor-quality warnings never become PASS and are not sent to DeepAI or optional description. The initial thresholds (60/60) are heuristics. A user can retake or explicitly request independent human verification for terminal unverified evidence with a matching digest. This stores the request in the existing outbox and sends evidenceReviewRequested=true. The server marks the report for review, not trusted evidence. Existing older restored draft verdicts without quality-v1 are rescanned. No new provider or schema.

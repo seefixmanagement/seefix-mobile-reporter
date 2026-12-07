@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular';
-import { allPassed, passed, ReportPhoto } from '../image-authenticity/image-authenticity.model';
+import { allPassed, passed, ReportPhoto, reviewable, photoStatus } from '../image-authenticity/image-authenticity.model';
 
 @Component({
   selector: 'app-report-photos-modal',
@@ -11,10 +11,12 @@ import { allPassed, passed, ReportPhoto } from '../image-authenticity/image-auth
 export class ReportPhotosModalComponent {
   readonly photos = input.required<ReportPhoto[]>();
   readonly maxImages = input.required<number>();
+  readonly reviewOnly = input(false);
+  readonly statusLabel = photoStatus;
   readonly add = output<void>();
   readonly remove = output<ReportPhoto>();
   readonly closed = output<void>();
-  readonly acceptedPhotos = computed(() => this.photos().filter(passed));
+  readonly acceptedPhotos = computed(() => this.photos().filter(photo => passed(photo) || (this.reviewOnly() && reviewable(photo))));
   readonly accepted = computed(() => this.acceptedPhotos().length);
   readonly canAdd = computed(() => this.accepted() < this.maxImages());
   readonly valid = computed(() => allPassed(this.photos()));

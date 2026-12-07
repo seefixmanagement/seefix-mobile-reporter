@@ -187,9 +187,9 @@
 <ion-modal class="report-photo-modal" [isOpen]="photoModal() !== null" [backdropDismiss]="!scanningPhoto()" [canDismiss]="canDismissPhotoModal" (didDismiss)="photoModalDismissed()">
   <ng-template>
     @if (photoModal() === 'select') {
-      <app-select-picture-modal [photos]="selectionPhotos()" [maxSelection]="selectionLimit()" [initial]="!formReady()" [autoChoose]="formReady()" (scanningChanged)="scanningPhoto.set($event)" (changed)="updatePhoto($event)" (removed)="removePhoto($event)" (completed)="photosCompleted()" (closed)="closePhotoSelection()" (saved)="closePhotoSelection(true)"></app-select-picture-modal>
+      <app-select-picture-modal [photos]="selectionPhotos()" [maxSelection]="selectionLimit()" [initial]="!formReady()" [autoChoose]="formReady()" (scanningChanged)="scanningPhoto.set($event)" (changed)="updatePhoto($event)" (removed)="removePhoto($event)" (completed)="photosCompleted()" (reviewRequested)="requestEvidenceReview()" (closed)="closePhotoSelection()" (saved)="closePhotoSelection(true)"></app-select-picture-modal>
     } @else if (photoModal() === 'manage') {
-      <app-report-photos-modal [photos]="acceptedPhotos()" [maxImages]="maxImages" (add)="addPhoto()" (remove)="removePhoto($event)" (closed)="photoModal.set(null)"></app-report-photos-modal>
+      <app-report-photos-modal [photos]="acceptedPhotos()" [reviewOnly]="humanReview()" [maxImages]="maxImages" (add)="addPhoto()" (remove)="removePhoto($event)" (closed)="photoModal.set(null)"></app-report-photos-modal>
     }
   </ng-template>
 </ion-modal>
@@ -199,12 +199,13 @@
 <ion-footer class="no-shadow">
   <ion-toolbar>
     <div class="submit-bar ion-padding-horizontal content-container">
-      <ion-note>{{ acceptedCount() }} of {{ maxImages }} photos accepted{{ gps() ? ' • GPS attached' : '' }}</ion-note>
-      <ion-button class="regular" expand="block" (click)="submit()" [disabled]="submitting() || !photosVerified()">
+      @if (humanReview()) { <ion-note color="warning">Unverified evidence — independent human review required.</ion-note> }
+      <ion-note>{{ acceptedCount() }} of {{ maxImages }} photos attached{{ gps() ? ' • GPS attached' : '' }}</ion-note>
+      <ion-button class="regular" expand="block" (click)="submit()" [disabled]="submitting() || !photosReady()">
         @if (submitting()) {
           <ion-spinner name="dots" aria-label="Submitting"></ion-spinner>
         } @else {
-          Submit report
+          {{ humanReview() ? 'Submit for human review' : 'Submit report' }}
         }
       </ion-button>
     </div>
