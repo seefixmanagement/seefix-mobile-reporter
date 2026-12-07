@@ -107,13 +107,15 @@ describe('SelectPictureModalComponent', () => {
   });
   it('shows the rejected photo, Retry and explicit human review buttons', () => {
     const rejected: ReportPhoto = {...photo,id:'bad',authenticity:{...accepted,status:'rejected',finalLabel:'AI-generated'}};
-    const {fixture} = setup([{...photo,authenticity:accepted},rejected]);
+    const {fixture,component} = setup([{...photo,authenticity:accepted},rejected]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.rejected-photo')).toHaveLength(1);
     expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Retry');
     expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(2);
-    expect(root.querySelector('ion-footer')?.textContent).toContain('Continue for human review');
+    expect(root.querySelector('ion-footer ion-button[aria-label="Continue for human review"]')).not.toBeNull();
+    expect(component.canReview()).toBe(true);
+    const review=vi.fn();component.reviewRequested.subscribe(review);component.requestReview();expect(review).toHaveBeenCalledTimes(1);
     expect(root.querySelector('.landscape-retry ion-button')?.getAttribute('aria-label')).toBe('Retry');
     expect(root.querySelector('.picture-copy')).not.toBeNull();
     expect(root.querySelector('.picture-media')).not.toBeNull();

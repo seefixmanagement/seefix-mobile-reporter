@@ -64,7 +64,7 @@
     <div class="ion-padding-horizontal modal-actions">
       <ion-button class="regular portrait-retry" expand="block" (click)="retry()" [disabled]="picking()"><ion-icon name="refresh-outline" slot="start"></ion-icon>Retry</ion-button>
       @if (canReview()) {
-        <ion-button expand="block" fill="outline" (click)="requestReview()" [disabled]="picking()">Continue for human review</ion-button>
+        <ion-button expand="block" fill="outline" (click)="requestReview()" aria-label="Continue for human review" [disabled]="picking()">Continue for human review</ion-button>
       }
       @if (initial() && hasUnavailable() && !hasRejected()) {
         <ion-button expand="block" fill="clear" (click)="close(true)" [disabled]="picking()">Save draft and close</ion-button>
