@@ -45,6 +45,14 @@ export function photoStatus(photo: ReportPhoto): string {
     case 'invalid': return 'Invalid image';
     case 'inconclusive': return 'Inconclusive';
     case 'unavailable': return 'Verification unavailable';
-    default: return 'Awaiting verification';
+    default: return 'Not screened';
   }
+}
+
+/** No detector verdict is required to attach a locally valid image. A known invalid image is never accepted. */
+export function attachable(photo: ReportPhoto): boolean {
+  return photo.authenticity?.status !== 'invalid' && photo.blob.size > 0 && photo.blob.size <= 10*1024*1024 && ['image/jpeg','image/png','image/webp'].includes(photo.mimeType);
+}
+export function requiresEvidenceReview(photo: ReportPhoto): boolean {
+  return ['quality_review','rejected','inconclusive'].includes(photo.authenticity?.status ?? '');
 }

@@ -48,7 +48,7 @@ import { ReportsStore } from '../reports.store';
 import { HasPendingChanges } from './pending-changes.guard';
 import { PhotoPickerService } from './photo-picker.service';
 import { descriptionForDigest } from '../image-description/image-description.model';
-import { allPassed, passed, ReportPhoto, reviewable, canRequestReview } from '../image-authenticity/image-authenticity.model';
+import { allPassed, ReportPhoto, attachable, requiresEvidenceReview, canRequestReview } from '../image-authenticity/image-authenticity.model';
 import { SelectPictureModalComponent } from '../select-picture-modal/select-picture-modal.component';
 import { ReportPhotosModalComponent } from '../report-photos-modal/report-photos-modal.component';
 import { QUALITY_VERSION } from '../image-authenticity/image-quality';
@@ -136,11 +136,11 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   readonly selectionPhotos = computed(() => this.photos().filter(photo => photo.id !== this.replacementId()));
   readonly selectionLimit = computed(() => this.replacementId() ? Math.min(this.maxImages, this.selectionPhotos().length + 1) : this.maxImages);
   readonly evidenceReviewRequested = signal(false);
-  readonly acceptedPhotos = computed(() => this.photos().filter(photo => passed(photo) || (this.evidenceReviewRequested() && reviewable(photo))));
+  readonly acceptedPhotos = computed(() => this.photos().filter(attachable));
   readonly acceptedCount = computed(() => this.acceptedPhotos().length);
   readonly photosVerified = computed(() => allPassed(this.photos()));
-  readonly photosReady = computed(() => this.photosVerified() || (this.evidenceReviewRequested() && canRequestReview(this.photos())));
-  readonly humanReview = computed(() => !this.photosVerified() && this.evidenceReviewRequested() && canRequestReview(this.photos()));
+  readonly photosReady = computed(() => this.photos().length > 0 && this.photos().every(attachable));
+  readonly humanReview = computed(() => this.photos().some(requiresEvidenceReview) || this.evidenceReviewRequested());
   private initialGateStarted = false;
   private saveDraftOnExit = false;
   private selectFromManage = false;
@@ -190,7 +190,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     effect(() => {
       if (!this.draftReady() || !this.unlocked() || this.initialGateStarted) return;
       this.initialGateStarted = true;
-      if (this.photosVerified()) this.formReady.set(true);
+      if (this.photosReady()) this.formReady.set(true);
       else this.photoModal.set('select');
     });
     this.form.controls.buildingId.valueChanges.pipe(takeUntilDestroyed()).subscribe((buildingId) => {
@@ -251,7 +251,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   async replacePhoto(photo: ReportPhoto): Promise<void> {
     if (this.submitting()) return;
-    if (!await this.confirm.confirm({ header: 'Replace photo?', message: 'Choose a new photo to scan. The current photo stays attached until you select its replacement.', confirmText: 'Replace' })) return;
+    if (!await this.confirm.confirm({ header: 'Replace photo?', message: 'Choose a new photo. The current photo stays attached until you select its replacement.', confirmText: 'Replace' })) return;
     this.replacementId.set(photo.id);
     this.selectFromManage = true;
     this.photoModal.set('select');
@@ -259,7 +259,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
 
   /** Unaccepted selections are temporary scan candidates, never attachments in the photo manager. */
   private discardUnacceptedPhotos(): void {
-    for (const photo of this.photos().filter(photo => !passed(photo) && !(this.evidenceReviewRequested() && reviewable(photo)))) void this.removePhoto(photo);
+    for (const photo of this.photos().filter(photo => !attachable(photo))) void this.removePhoto(photo);
   }
 
   async removePhoto(photo: ReportPhoto): Promise<void> {
@@ -466,7 +466,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.form.markAllAsTouched();
     this.photosTouched.set(true);
     if (this.form.invalid || !this.photosReady()) {
-      await this.toast(!this.photosReady() ? 'Add and verify a photo or explicitly request human review.' : 'Please complete the required fields.');
+      await this.toast(!this.photosReady() ? 'Add a valid photo of the issue.' : 'Please complete the required fields.');
       return;
     }
 
@@ -538,7 +538,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
       this.photos().map(async (photo) => {
         const bytes = await photo.blob.arrayBuffer();
         const digest = await sha256Hex(bytes);
-        if ((!passed(photo) && !(reviewOnly && reviewable(photo))) || photo.authenticity?.imageDigest !== digest) throw new Error('Photo verification no longer matches the original bytes.');
+        if (!attachable(photo) || (photo.authenticity?.imageDigest && photo.authenticity.imageDigest !== digest)) throw new Error('Photo evidence no longer matches the original bytes.');
         return { bytes, mimeType: photo.mimeType, fileName: photo.fileName, digest, authenticity: photo.authenticity, imageDescription: descriptionForDigest(photo.imageDescription, digest) };
       }),
     );

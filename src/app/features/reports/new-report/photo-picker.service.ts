@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Camera, EncodingType, MediaResult, MediaTypeSelection } from '@capacitor/camera';
+import { inspectImageQuality, qualityMessage } from '../image-authenticity/image-quality';
+import type { ReportPhoto } from '../image-authenticity/image-authenticity.model';
 import { APP_ENVIRONMENT } from '../../../core/config/app-environment';
 
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -80,9 +82,12 @@ export class PhotoPickerService {
     URL.revokeObjectURL(photo.previewUrl);
   }
 
-  private async toSelectedPhoto(result: MediaResult): Promise<SelectedPhoto> {
+  private async toSelectedPhoto(result: MediaResult): Promise<ReportPhoto> {
     const raw = await readMediaBlob(result);
     const blob = await normalizeImage(raw, this.env.maxUploadBytes);
+    // Decode and inspect locally even when optional external screening is skipped.
+    const quality = await inspectImageQuality(blob, AbortSignal.timeout(10000)).catch(() => { throw new ImageRejectedError('Image cannot be decoded safely.'); });
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
     this.sequence += 1;
     const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
     return {
@@ -92,6 +97,7 @@ export class PhotoPickerService {
       mimeType: blob.type,
       size: blob.size,
       previewUrl: URL.createObjectURL(blob),
+      authenticity: {imageDigest:digest,detectionId:null,status:quality.status==='PASS'?'pending':'quality_review',finalLabel:null,aiScore:null,confidence:null,verifiedAt:null,quality,...(quality.status==='PASS'?{}:{message:qualityMessage(quality)})},
     };
   }
 

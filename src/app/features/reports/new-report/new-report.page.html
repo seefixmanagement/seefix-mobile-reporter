@@ -174,7 +174,7 @@
     </div>
   </form>
   <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="report-photo-fab">
-    <ion-fab-button (click)="openPhotos()" [disabled]="submitting()" [attr.aria-label]="'Manage photos, ' + acceptedCount() + ' accepted'">
+    <ion-fab-button (click)="openPhotos()" [disabled]="submitting()" [attr.aria-label]="'Manage photos, ' + acceptedCount() + ' attached'">
       <ion-icon name="images-outline"></ion-icon>
     </ion-fab-button>
     <ion-badge color="danger" aria-hidden="true">{{ acceptedCount() }}</ion-badge>
@@ -199,7 +199,7 @@
 <ion-footer class="no-shadow">
   <ion-toolbar>
     <div class="submit-bar ion-padding-horizontal content-container">
-      @if (humanReview()) { <ion-note color="warning">Unverified evidence — independent human review required.</ion-note> }
+      @if (humanReview()) { <ion-note color="warning">Flagged evidence — independent human review required.</ion-note> }
       <ion-note>{{ acceptedCount() }} of {{ maxImages }} photos attached{{ gps() ? ' • GPS attached' : '' }}</ion-note>
       <ion-button class="regular" expand="block" (click)="submit()" [disabled]="submitting() || !photosReady()">
         @if (submitting()) {
