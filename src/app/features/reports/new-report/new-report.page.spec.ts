@@ -201,6 +201,13 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(toasts[0]).toContain('verify');
   });
 
+  it('explicit human review preserves original bytes and review-only intent in outbox', async()=>{
+    const page=filledPage();page.photos.update(photos=>photos.map(p=>({...p,authenticity:{...p.authenticity!,status:'rejected',finalLabel:'AI-generated',aiScore:99}})));
+    expect(page.photosVerified()).toBe(false);expect(page.photosReady()).toBe(false);
+    await page.requestEvidenceReview();expect(page.photosVerified()).toBe(false);expect(page.photosReady()).toBe(true);
+    await page.submit();const outbox=TestBed.inject(ReportOutboxStore);expect(outbox.items()).toHaveLength(1);expect(outbox.items()[0].fields.evidenceReviewRequested).toBe(true);expect(outbox.items()[0].photos[0].authenticity?.status).toBe('rejected');
+    expect(await (await outbox.photo(REPORTER_USER.id,outbox.items()[0].id,0)).text()).toBe('original-bytes');
+  });
   it('offline: saves the report and its original photo, says "saved on this device", never "submitted"', async () => {
     const page = filledPage();
     await page.submit();

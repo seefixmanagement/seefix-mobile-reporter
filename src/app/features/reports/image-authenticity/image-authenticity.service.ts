@@ -72,6 +72,7 @@ function base64(blob: Blob): Promise<string> {
 @Injectable({ providedIn: 'root' })
 export class ImageAuthenticityService {
   private retryAt = 0;
+  protected inspectQuality(blob: Blob, signal: AbortSignal) { return inspectImageQuality(blob, signal); }
 
   async scan(photo: ReportPhoto, update: Update, signal: AbortSignal): Promise<ImageAuthenticityResult> {
     const controller = new AbortController();
@@ -84,7 +85,7 @@ export class ImageAuthenticityService {
     let current: ImageAuthenticityResult = { imageDigest: '', detectionId: null, status: 'pending', finalLabel: null, aiScore: null, confidence: null, verifiedAt: null };
     try {
       current.imageDigest = await abortable(photo.blob.arrayBuffer().then(sha256Hex), active);
-      try { current.quality = await abortable(inspectImageQuality(photo.blob, active), active); }
+      try { current.quality = await abortable(this.inspectQuality(photo.blob, active), active); }
       catch { if(active.aborted) throw new DOMException('Cancelled','AbortError'); return {...current,status:'invalid',message:'Image cannot be decoded safely. Choose a different photo.'}; }
       if(current.quality.status !== 'PASS') return {...current,status:'quality_review',message:qualityMessage(current.quality)};
       const previous = photo.authenticity;

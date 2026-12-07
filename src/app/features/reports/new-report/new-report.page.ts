@@ -466,7 +466,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.form.markAllAsTouched();
     this.photosTouched.set(true);
     if (this.form.invalid || !this.photosReady()) {
-      await this.toast(!this.photosReady() ? 'Add a verified photo or explicitly request human review.' : 'Please complete the required fields.');
+      await this.toast(!this.photosReady() ? 'Add and verify a photo or explicitly request human review.' : 'Please complete the required fields.');
       return;
     }
 

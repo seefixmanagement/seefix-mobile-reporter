@@ -45,7 +45,7 @@ describe('SelectPictureModalComponent', () => {
     expect(changed).toHaveBeenCalledWith({...photo,authenticity:accepted});
     expect(completed).toHaveBeenCalledTimes(1);
   });
-  it('starts caption and authenticity concurrently, then attaches the digest-matched caption', async () => {
+  it('starts optional caption only after quality and authenticity pass, then attaches the digest-matched caption', async () => {
     const {component, scan, describe, changed, completed} = setup([]);
     let finishScan!: (result: ImageAuthenticityResult) => void;
     let finishDescription!: (result: ImageDescription) => void;
@@ -54,12 +54,13 @@ describe('SelectPictureModalComponent', () => {
     const task = component.choose();
     await vi.waitFor(() => {
       expect(scan).toHaveBeenCalledTimes(1);
-      expect(describe).toHaveBeenCalledTimes(1);
+      expect(describe).not.toHaveBeenCalled();
     });
-    const caption: ImageDescription = {provider:'deepai', imageDigest:accepted.imageDigest, description:'Rubble covers the steps.', generatedAt:accepted.verifiedAt!};
-    finishDescription(caption);
-    expect(completed).not.toHaveBeenCalled();
     finishScan(accepted);
+    await vi.waitFor(()=>expect(describe).toHaveBeenCalledTimes(1));
+    const caption: ImageDescription = {provider:'deepai', imageDigest:accepted.imageDigest, description:'Rubble covers the steps.', generatedAt:accepted.verifiedAt!};
+    expect(completed).not.toHaveBeenCalled();
+    finishDescription(caption);
     await task;
     expect(changed).toHaveBeenLastCalledWith({...photo, authenticity:accepted, imageDescription:caption});
     expect(completed).toHaveBeenCalledTimes(1);
@@ -74,8 +75,8 @@ describe('SelectPictureModalComponent', () => {
   it('caption failure never bypasses authenticity rejection', async () => {
     const rejected: ImageAuthenticityResult = {...accepted,status:'rejected',finalLabel:'AI-generated'};
     const {component,describe,completed} = setup([],rejected);
-    describe.mockRejectedValueOnce(new Error('CORS'));
     await component.choose();
+    expect(describe).not.toHaveBeenCalled();
     expect(completed).not.toHaveBeenCalled();
     expect(component.resultMode()).toBe(true);
   });
@@ -104,14 +105,15 @@ describe('SelectPictureModalComponent', () => {
     expect(root.textContent).toContain('Take or choose a photo');
     expect(root.textContent).not.toContain('Screening passed');
   });
-  it('shows only the rejected photo and a regular Retry button', () => {
+  it('shows the rejected photo, Retry and explicit human review buttons', () => {
     const rejected: ReportPhoto = {...photo,id:'bad',authenticity:{...accepted,status:'rejected',finalLabel:'AI-generated'}};
     const {fixture} = setup([{...photo,authenticity:accepted},rejected]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.rejected-photo')).toHaveLength(1);
     expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Retry');
-    expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(1);
+    expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(2);
+    expect(root.querySelector('ion-footer')?.textContent).toContain('Continue for human review');
     expect(root.querySelector('.landscape-retry ion-button')?.getAttribute('aria-label')).toBe('Retry');
     expect(root.querySelector('.picture-copy')).not.toBeNull();
     expect(root.querySelector('.picture-media')).not.toBeNull();
