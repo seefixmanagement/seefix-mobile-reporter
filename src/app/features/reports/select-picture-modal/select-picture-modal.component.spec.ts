@@ -83,7 +83,7 @@ describe('SelectPictureModalComponent', () => {
     const {component,scan,closed,completed,scanning} = setup([photo]);
     let finish!: (result: ImageAuthenticityResult) => void;
     scan.mockImplementationOnce(() => new Promise<ImageAuthenticityResult>(resolve => { finish = resolve; }));
-    const task = component.choose();
+    const task = component.retry();
     await vi.waitFor(() => expect(component.busy()).toBe(true));
     component.close();
     expect(closed).not.toHaveBeenCalled();
