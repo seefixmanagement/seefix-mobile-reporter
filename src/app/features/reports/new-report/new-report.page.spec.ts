@@ -137,7 +137,7 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(page.form.value.description).toBe('Water leak near the stairs');
   });
 
-  it('replaces in the original slot and blocks submission until the new photo passes', async () => {
+  it('replaces in the original slot without requiring external screening', async () => {
     const page = filledPage();
     const original = page.photos()[0];
     const release = vi.spyOn(TestBed.inject(PhotoPickerService), 'release').mockImplementation(() => undefined);
@@ -148,7 +148,7 @@ describe('NewReportPage submit saves on the phone first', () => {
     page.updatePhoto(replacement);
     expect(page.photos().map(photo => photo.id)).toEqual(['replacement', 'other']);
     expect(page.photosVerified()).toBe(false);
-    expect(page.acceptedCount()).toBe(1);
+    expect(page.acceptedCount()).toBe(2);
     expect(release).toHaveBeenCalledWith(original);
     page.updatePhoto({ ...replacement, authenticity: original.authenticity });
     expect(page.photosVerified()).toBe(true);
@@ -168,7 +168,7 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(await page.canDismissPhotoModal()).toBe(true);
   });
 
-  it('discards failed, pending and unavailable additions on return to the manager, retaining accepted photos and form', async () => {
+  it('retains optional and flagged attachments on return to the manager', async () => {
     const page = filledPage();
     const original = page.photos()[0];
     const release = vi.spyOn(TestBed.inject(PhotoPickerService), 'release').mockImplementation(() => undefined);
@@ -180,30 +180,29 @@ describe('NewReportPage submit saves on the phone first', () => {
     page.updatePhoto(rejected);
     page.updatePhoto(pending);
     page.updatePhoto(unavailable);
-    expect(page.acceptedPhotos()).toEqual([original]);
+    expect(page.acceptedPhotos()).toEqual([original,rejected,pending,unavailable]);
     expect(page.photosVerified()).toBe(false);
     page.closePhotoSelection();
     expect(page.photoModal()).toBe('manage');
-    expect(page.photos()).toEqual([original]);
-    expect(page.photosVerified()).toBe(true);
-    expect(page.remainingSlots()).toBe(page.maxImages - 1);
-    expect(release).toHaveBeenCalledWith(rejected);
-    expect(release).toHaveBeenCalledWith(pending);
-    expect(release).toHaveBeenCalledWith(unavailable);
+    expect(page.photos()).toEqual([original,rejected,pending,unavailable]);
+    expect(page.photosVerified()).toBe(false);
+    expect(page.humanReview()).toBe(true);
+    expect(page.remainingSlots()).toBe(page.maxImages - 4);
+    expect(release).not.toHaveBeenCalledWith(rejected);
     expect(page.form.value.description).toBe('Water leak near the stairs');
   });
 
-  it('does not submit an unverified image', async () => {
+  it('submits an unscreened image without inventing a verdict', async () => {
     const page = filledPage();
     page.photos.update(photos => photos.map(photo => ({ ...photo, authenticity: undefined })));
     await page.submit();
-    expect(TestBed.inject(ReportOutboxStore).items()).toEqual([]);
-    expect(toasts[0]).toContain('verify');
+    expect(TestBed.inject(ReportOutboxStore).items()).toHaveLength(1);
+    expect(TestBed.inject(ReportOutboxStore).items()[0].photos[0].authenticity).toBeUndefined();
   });
 
   it('explicit human review preserves original bytes and review-only intent in outbox', async()=>{
     const page=filledPage();page.photos.update(photos=>photos.map(p=>({...p,authenticity:{...p.authenticity!,status:'rejected',finalLabel:'AI-generated',aiScore:99}})));
-    expect(page.photosVerified()).toBe(false);expect(page.photosReady()).toBe(false);
+    expect(page.photosVerified()).toBe(false);expect(page.photosReady()).toBe(true);
     await page.requestEvidenceReview();expect(page.photosVerified()).toBe(false);expect(page.photosReady()).toBe(true);
     await page.submit();const outbox=TestBed.inject(ReportOutboxStore);expect(outbox.items()).toHaveLength(1);expect(outbox.items()[0].fields.evidenceReviewRequested).toBe(true);expect(outbox.items()[0].photos[0].authenticity?.status).toBe('rejected');
     expect(await (await outbox.photo(REPORTER_USER.id,outbox.items()[0].id,0)).text()).toBe('original-bytes');

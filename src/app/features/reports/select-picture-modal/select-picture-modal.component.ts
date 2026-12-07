@@ -6,7 +6,7 @@ import { ImageRejectedError, PhotoPermissionError, PhotoPickerService } from '..
 import { ImageDescriptionService } from '../image-description/image-description.service';
 import { descriptionForDigest } from '../image-description/image-description.model';
 import { ImageAuthenticityService } from '../image-authenticity/image-authenticity.service';
-import { allPassed, passed, photoStatus, ReportPhoto, canRequestReview } from '../image-authenticity/image-authenticity.model';
+import { allPassed, passed, photoStatus, ReportPhoto, canRequestReview, attachable, requiresEvidenceReview } from '../image-authenticity/image-authenticity.model';
 
 @Component({
   selector: 'app-select-picture-modal',
@@ -54,7 +54,6 @@ export class SelectPictureModalComponent implements OnDestroy {
   readonly status = photoStatus;
   private controller: AbortController | null = null;
   private destroyed = false;
-  private resumeOnReconnect = false;
   private autoChooseStarted = false;
 
   constructor() {
@@ -62,16 +61,11 @@ export class SelectPictureModalComponent implements OnDestroy {
       if (this.autoChoose() && !this.autoChooseStarted) {
         this.autoChooseStarted = true;
         untracked(() => {
-          if (!this.pending().length && this.remaining() > 0) void this.choose();
+          if (this.remaining() > 0) void this.choose();
         });
       }
     });
-    effect(() => {
-      if (!this.offline() && this.resumeOnReconnect && !this.busy() && !this.picking()) {
-        this.resumeOnReconnect = false;
-        void this.scan(this.photos());
-      }
-    });
+
   }
 
   async choose(retained = this.photos().slice()): Promise<void> {
@@ -94,25 +88,28 @@ export class SelectPictureModalComponent implements OnDestroy {
       if (result.rejected) this.message.set('Some photos did not meet the format or size requirements.');
       if (!added.length) return;
       for (const photo of added) this.changed.emit(photo);
-      await this.scan([...retained, ...added]);
+      this.resultMode.set(true);
+      if(this.offline())this.message.set('You are offline. Continue with your selected photos; the report will send when connected.');
     } catch (error) {
       this.message.set(error instanceof PhotoPermissionError ? 'Allow camera and photo access in your device settings.' :
         error instanceof ImageRejectedError ? 'Choose a supported photo within the size limit.' : 'Could not open the photo. Please try again.');
     } finally { this.picking.set(false); }
   }
+  readonly canContinue = computed(() => this.photos().length>0 && this.photos().every(attachable));
+  readonly needsReview = computed(() => this.photos().some(requiresEvidenceReview));
+  continueWithoutScreening(): void {
+    if(!this.busy() && !this.picking() && this.canContinue())this.completed.emit();
+  }
   async retry(): Promise<void> {
     if (this.busy() || this.picking()) return;
-    // A rejected or invalid image must be replaced, not repeatedly resubmitted to the detector.
-    const photos = this.photos();
-    const needsReplacement = photos.some(photo => ['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
-    for (const photo of photos) if (['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? '')) this.removed.emit(photo);
-    const retained = photos.filter(photo => !['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
-    this.resultMode.set(false);
+    const photos=this.photos();
+    if(photos.some(photo=>!attachable(photo))){
+      this.message.set('Remove invalid photos or choose a replacement.');return;
+    }
     this.message.set('');
-    if (retained.some(photo => !passed(photo))) await this.scan(retained);
-    else if (needsReplacement || !retained.length) await this.choose(retained);
-    else if (allPassed(retained)) this.completed.emit();
+    await this.scan(photos);
   }
+  remove(photo:ReportPhoto):void{if(!this.busy()&&!this.picking())this.removed.emit(photo);}
   requestReview(): void {
     if(!this.busy() && !this.picking() && this.canReview()) this.reviewRequested.emit();
   }
@@ -130,9 +127,8 @@ export class SelectPictureModalComponent implements OnDestroy {
     if (this.busy() || this.destroyed) return;
     const pending = photos.filter(photo => !passed(photo) && !['rejected', 'invalid', 'quality_review'].includes(photo.authenticity?.status ?? ''));
     if (this.offline()) {
-      this.resumeOnReconnect = true;
       this.resultMode.set(true);
-      this.message.set('You are offline. Save your photos as a draft and verify when connected.');
+      this.message.set('You are offline. Continue without external screening.');
       return;
     }
     if (!pending.length) { if (allPassed(photos)) this.completed.emit(); return; }

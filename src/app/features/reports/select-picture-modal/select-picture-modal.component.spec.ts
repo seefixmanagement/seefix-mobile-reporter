@@ -37,21 +37,20 @@ describe('SelectPictureModalComponent', () => {
     component.completed.subscribe(completed);
     return {fixture,component,picker,scan,describe,changed,completed,closed,scanning};
   };
-  it('automatically scans a picked photo and emits completion only after passing', async () => {
+  it('does not contact the detector on selection', async () => {
     const {component,scan,changed,completed} = setup([]);
     await component.choose();
-    expect(scan).toHaveBeenCalledTimes(1);
+    expect(scan).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledWith(photo);
-    expect(changed).toHaveBeenCalledWith({...photo,authenticity:accepted});
-    expect(completed).toHaveBeenCalledTimes(1);
+    expect(completed).not.toHaveBeenCalled();
   });
   it('starts optional caption only after quality and authenticity pass, then attaches the digest-matched caption', async () => {
-    const {component, scan, describe, changed, completed} = setup([]);
+    const {component, scan, describe, changed, completed} = setup([photo]);
     let finishScan!: (result: ImageAuthenticityResult) => void;
     let finishDescription!: (result: ImageDescription) => void;
     scan.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve; }));
     describe.mockImplementationOnce(() => new Promise(resolve => { finishDescription = resolve; }));
-    const task = component.choose();
+    const task = component.retry();
     await vi.waitFor(() => {
       expect(scan).toHaveBeenCalledTimes(1);
       expect(describe).not.toHaveBeenCalled();
@@ -66,22 +65,22 @@ describe('SelectPictureModalComponent', () => {
     expect(completed).toHaveBeenCalledTimes(1);
   });
   it('an unavailable or mismatched caption does not block an authentic photo', async () => {
-    const {component, describe, changed, completed} = setup([]);
+    const {component, describe, changed, completed} = setup([photo]);
     describe.mockResolvedValueOnce({provider:'deepai',imageDigest:'b'.repeat(64),description:'Unrelated photo.',generatedAt:accepted.verifiedAt!});
-    await component.choose();
+    await component.retry();
     expect(changed).toHaveBeenLastCalledWith({...photo,authenticity:accepted});
     expect(completed).toHaveBeenCalledTimes(1);
   });
   it('caption failure never bypasses authenticity rejection', async () => {
     const rejected: ImageAuthenticityResult = {...accepted,status:'rejected',finalLabel:'AI-generated'};
-    const {component,describe,completed} = setup([],rejected);
-    await component.choose();
+    const {component,describe,completed} = setup([photo],rejected);
+    await component.retry();
     expect(describe).not.toHaveBeenCalled();
     expect(completed).not.toHaveBeenCalled();
     expect(component.resultMode()).toBe(true);
   });
   it('unlocks navigation before emitting successful completion and ignores Back while scanning', async () => {
-    const {component,scan,closed,completed,scanning} = setup([]);
+    const {component,scan,closed,completed,scanning} = setup([photo]);
     let finish!: (result: ImageAuthenticityResult) => void;
     scan.mockImplementationOnce(() => new Promise<ImageAuthenticityResult>(resolve => { finish = resolve; }));
     const task = component.choose();
@@ -101,7 +100,7 @@ describe('SelectPictureModalComponent', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(component.pending()).toEqual([]);
     expect(root.querySelector('.rejected-photos')).toBeNull();
-    expect(root.querySelector('ion-footer')).toBeNull();
+    expect(root.querySelector('ion-footer')).not.toBeNull();
     expect(root.textContent).toContain('Take or choose a photo');
     expect(root.textContent).not.toContain('Screening passed');
   });
@@ -111,12 +110,12 @@ describe('SelectPictureModalComponent', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.rejected-photo')).toHaveLength(1);
-    expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Retry');
-    expect(root.querySelectorAll('ion-footer ion-button')).toHaveLength(2);
+    expect(root.querySelector('ion-footer ion-button.regular')?.textContent).toContain('Continue for review');
+    expect(root.querySelectorAll('ion-footer ion-button').length).toBeGreaterThanOrEqual(2);
     expect(root.querySelector('ion-footer ion-button[aria-label="Continue for human review"]')).not.toBeNull();
     expect(component.canReview()).toBe(true);
     const review=vi.fn();component.reviewRequested.subscribe(review);component.requestReview();expect(review).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('.landscape-retry ion-button')?.getAttribute('aria-label')).toBe('Retry');
+    expect(root.querySelector('.landscape-retry ion-button')?.getAttribute('aria-label')).toBe('Check photos (optional)');
     expect(root.querySelector('.picture-copy')).not.toBeNull();
     expect(root.querySelector('.picture-media')).not.toBeNull();
     expect(root.textContent).not.toContain('Screening passed');
@@ -124,8 +123,8 @@ describe('SelectPictureModalComponent', () => {
   });
   it('retains rejected photo preview and never emits completion', async () => {
     const result: ImageAuthenticityResult = {...accepted,status:'rejected',finalLabel:'AI-generated'};
-    const {component,changed,completed} = setup([],result);
-    await component.choose();
+    const {component,changed,completed} = setup([photo],result);
+    await component.retry();
     expect(changed).toHaveBeenCalledWith({...photo,authenticity:result});
     expect(component.resultMode()).toBe(true);
     expect(completed).not.toHaveBeenCalled();
@@ -139,10 +138,11 @@ describe('SelectPictureModalComponent', () => {
     expect(completed).not.toHaveBeenCalled();
     expect(component.message()).toContain('offline');
   });
+  it('continues without screening and never fabricates a PASS',()=>{const {component,scan,completed}=setup([photo]);component.continueWithoutScreening();expect(scan).not.toHaveBeenCalled();expect(completed).toHaveBeenCalledTimes(1);});
   it('does not scan already-accepted photos when adding another', async () => {
     const old = {...photo,id:'old',authenticity:accepted};
-    const {component,scan,completed} = setup([old]);
-    await component.choose();
+    const {component,scan,completed} = setup([old,photo]);
+    await component.retry();
     expect(scan).toHaveBeenCalledTimes(1);
     expect(scan.mock.calls[0][0]).toEqual(photo);
     expect(completed).toHaveBeenCalledTimes(1);

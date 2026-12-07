@@ -4,7 +4,7 @@ import { ReportPhoto } from '../image-authenticity/image-authenticity.model';
 import { ReportPhotosModalComponent } from './report-photos-modal.component';
 
 describe('ReportPhotosModalComponent', () => {
-  it('counts accepted images and excludes pending images from the badge', () => {
+  it('counts locally valid images regardless of advisory verdict', () => {
     TestBed.configureTestingModule({imports:[ReportPhotosModalComponent]});
     const fixture = TestBed.createComponent(ReportPhotosModalComponent);
     const raw: ReportPhoto = {id:'pending',blob:new Blob(['photo']),fileName:'photo.jpg',mimeType:'image/jpeg',size:5,previewUrl:''};
@@ -13,11 +13,11 @@ describe('ReportPhotosModalComponent', () => {
     fixture.componentRef.setInput('photos',[real,raw,rejected]);
     fixture.componentRef.setInput('maxImages',5);
     const component = fixture.componentInstance;
-    expect(component.accepted()).toBe(1);
-    expect(component.valid()).toBe(false);
+    expect(component.accepted()).toBe(3);
+    expect(component.valid()).toBe(true);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.photo-tile')).toHaveLength(1);
-    expect(component.acceptedPhotos()).toEqual([real]);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.photo-tile')).toHaveLength(3);
+    expect(component.acceptedPhotos()).toEqual([real,raw,rejected]);
     fixture.componentRef.setInput('photos',[real]);
     expect(component.accepted()).toBe(1);
     expect(component.valid()).toBe(true);

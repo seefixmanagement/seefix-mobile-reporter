@@ -3,7 +3,7 @@
     <ion-buttons slot="start"><ion-button (click)="close()" [disabled]="busy() || picking()" aria-label="Back"><ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
     <ion-title>Select Picture</ion-title>
     @if (!busy() && pending().length) {
-      <ion-buttons slot="end" class="landscape-retry"><ion-button (click)="retry()" [disabled]="picking()" aria-label="Retry"><ion-icon name="refresh-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
+      <ion-buttons slot="end" class="landscape-retry"><ion-button (click)="retry()" [disabled]="picking()" aria-label="Check photos (optional)"><ion-icon name="refresh-outline" slot="icon-only"></ion-icon></ion-button></ion-buttons>
     }
   </ion-toolbar>
 </ion-header>
@@ -23,26 +23,26 @@
       <div class="picture-copy">
         @if (hasRejected()) {
           <ion-icon class="result-icon" name="alert-circle-outline" color="danger"></ion-icon>
-          <h2>Photo not accepted</h2>
+          <h2>Photo flagged for review</h2>
           <p>DeepAI flagged one or more photos as possibly AI-generated. Retake the photo or request human verification if the concern is genuine.</p>
         } @else if (pending().length) {
           <ion-icon class="result-icon" name="information-circle-outline" color="warning"></ion-icon>
-          <h2>{{ hasUnavailable() ? 'Unable to verify photo' : 'Choose another photo' }}</h2>
-          <p>{{ hasUnavailable() ? 'Verification could not be completed. Please retry or request human review.' : 'Please choose a valid photo of the issue.' }}</p>
+          <h2>{{ hasUnavailable() ? 'Optional screening' : 'Choose another photo' }}</h2>
+          <p>{{ hasUnavailable() ? 'Continue with selected photos, or choose an optional authenticity check.' : 'Please choose a valid photo of the issue.' }}</p>
         } @else {
           <h2>Show us the issue</h2>
           <p>Take or choose a clear photo of the maintenance problem.</p>
         }
-        <ion-note class="privacy-note">Selected images are checked locally for quality before sending to DeepAI for authenticity screening{{ descriptionEnabled ? ' and an optional description' : '' }}. Avoid sensitive or personal content. AI screening can make mistakes.</ion-note>
+        <ion-note class="privacy-note">Photos are checked locally for quality. Choosing the optional check sends photo bytes to DeepAI for authenticity screening{{ descriptionEnabled ? ' and an optional description' : '' }}. Avoid sensitive or personal content. AI screening can make mistakes.</ion-note>
         @if (message()) { <p role="alert">{{ message() }}</p> }
       </div>
       @if (pending().length) {
         <div class="rejected-photos picture-media">
           @for (photo of pending(); track photo.id) {
             <div class="rejected-photo">
-              <img [src]="photo.previewUrl" alt="Photo requiring verification" />
+              <img [src]="photo.previewUrl" alt="Selected photo" />
               <ion-note color="warning">{{ status(photo) }}</ion-note>
-              @if (photo.authenticity?.message; as detail) { <small>{{ detail }}</small> }
+              @if (photo.authenticity?.message; as detail) { <small>{{ detail }}</small> }<ion-button fill="clear" size="small" (click)="remove(photo)">Remove</ion-button>
             </div>
           }
         </div>
@@ -59,10 +59,12 @@
     }
   </div>
 </ion-content>
-@if (!busy() && pending().length) {
+@if (!busy() && photos().length) {
   <ion-footer class="no-shadow result-footer" [class.has-draft-action]="initial() && hasUnavailable() && !hasRejected()"><ion-toolbar>
     <div class="ion-padding-horizontal modal-actions">
-      <ion-button class="regular portrait-retry" expand="block" (click)="retry()" [disabled]="picking()"><ion-icon name="refresh-outline" slot="start"></ion-icon>Retry</ion-button>
+      <ion-button class="regular" expand="block" (click)="continueWithoutScreening()" [disabled]="picking() || !canContinue()">{{needsReview()?'Continue for review':'Continue with photos'}}</ion-button>
+      <ion-button fill="outline" class="portrait-retry" expand="block" (click)="retry()" [disabled]="picking() || offline()">Check photos (optional)</ion-button>
+      @if(remaining()>0){<ion-button fill="clear" expand="block" (click)="choose()" [disabled]="picking()">Add photo</ion-button>}
       @if (canReview()) {
         <ion-button expand="block" fill="outline" (click)="requestReview()" aria-label="Continue for human review" [disabled]="picking()">Continue for human review</ion-button>
       }
