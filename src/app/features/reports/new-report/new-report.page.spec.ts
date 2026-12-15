@@ -118,7 +118,8 @@ describe('NewReportPage submit saves on the phone first', () => {
 
   function filledPage(): NewReportPage {
     const page = TestBed.runInInjectionContext(() => new NewReportPage());
-    page.form.patchValue({ description: 'Water leak near the stairs', building: 'Old Building' });
+    page.referenceState.set('unavailable');
+    page.form.patchValue({ description: 'Water leak near the stairs', building: 'Old Building', floor: 'Ground Floor', roomOrArea: 'East stairs' });
     page.photos.set([
       { id: 'p1', blob: new Blob(['original-bytes'], { type: 'image/jpeg' }), fileName: 'a.jpg', mimeType: 'image/jpeg', size: 14, previewUrl: '', authenticity: { imageDigest: '8e338be649868e7c9e053212037e4bb0965ba7653e81b974bab76578bd59c80a', detectionId: 'test-id', status: 'passed', finalLabel: 'Real', aiScore: 3.33, confidence: 96.67, verifiedAt: '2026-12-05T00:00:00Z' } },
     ]);
@@ -141,6 +142,7 @@ describe('NewReportPage submit saves on the phone first', () => {
   it('cascades by building and floor, then saves the selected room ID in the outbox', async () => {
     catalog();
     const page = filledPage();
+    page.referenceState.set('ready');
     const controls = page.form.controls;
     controls.buildingId.setValue('b1');
     await vi.waitFor(() => expect(page.floors().map(item => item.id)).toEqual(['ground', 'second']));
@@ -195,6 +197,7 @@ describe('NewReportPage submit saves on the phone first', () => {
   it('keeps manual room text with the chosen API floor when the room is unlisted', async () => {
     catalog();
     const page = filledPage();
+    page.referenceState.set('ready');
     page.form.controls.buildingId.setValue('b1');
     await vi.waitFor(() => expect(page.floors()).toHaveLength(2));
     page.form.controls.floorId.setValue('second');
@@ -203,6 +206,33 @@ describe('NewReportPage submit saves on the phone first', () => {
     expect(TestBed.inject(ReportOutboxStore).items()[0].fields).toMatchObject({
       locationId: null, floor: 'second', roomOrArea: 'Side corridor',
     });
+  });
+
+  it.each([
+    { floor: '', roomOrArea: 'Canteen' },
+    { floor: 'Ground Floor', roomOrArea: '' },
+    { floor: '   ', roomOrArea: 'Canteen' },
+    { floor: 'Ground Floor', roomOrArea: '   ' },
+  ])('blocks submission when either required manual value is blank (%o)', async (fields) => {
+    const page = filledPage();
+    page.form.patchValue(fields);
+    await page.submit();
+    expect(toasts).toContain('Enter both the floor and the room or area.');
+    expect(TestBed.inject(ReportOutboxStore).items()).toEqual([]);
+    expect(alerts).toEqual([]);
+  });
+
+  it('does not accept a room from a previously selected floor', async () => {
+    catalog();
+    const page = filledPage();
+    page.referenceState.set('ready');
+    page.form.controls.buildingId.setValue('b1');
+    await vi.waitFor(() => expect(page.floors()).toHaveLength(2));
+    page.form.controls.floorId.setValue('second');
+    page.form.controls.locationId.setValue('r1');
+    await page.submit();
+    expect(toasts).toContain('Enter both the floor and the room or area.');
+    expect(TestBed.inject(ReportOutboxStore).items()).toEqual([]);
   });
 
   it('keeps the original photo and form when replacement is cancelled', async () => {

@@ -60,7 +60,7 @@
     <div class="ion-padding fieldset">
       <!-- Location -->
       <h2 class="section-title">Location</h2>
-      <p class="section-hint">Where did this happen?</p>
+      <p class="section-hint">Floor and Room or area are required. Select a listed option or enter it manually.</p>
 
       @if (referenceState() === 'loading') {
         <div class="inline-loading">
@@ -95,7 +95,7 @@
             @if (floors().length) {
               <ion-select
                 formControlName="floorId"
-                label="Floor (optional)"
+                label="Floor *"
                 labelPlacement="stacked"
                 fill="outline"
                 placeholder="Select a floor"
@@ -105,13 +105,13 @@
                 @for (floor of floors(); track floor.id) {
                   <ion-select-option [value]="floor.id">{{ floor.name }}</ion-select-option>
                 }
-                <ion-select-option value="">Not listed / skip floor</ion-select-option>
+                <ion-select-option value="">Enter floor manually</ion-select-option>
               </ion-select>
             }
             @if (floorLocations().length) {
               <ion-select
                 formControlName="locationId"
-                label="Room or area (optional)"
+                label="Room or area *"
                 labelPlacement="stacked"
                 fill="outline"
                 placeholder="Select a room or area"
@@ -121,14 +121,14 @@
                 @for (location of floorLocations(); track location.id) {
                   <ion-select-option [value]="location.id">{{ locationLabel(location) }}</ion-select-option>
                 }
-                <ion-select-option value="">Not listed / skip location</ion-select-option>
+                <ion-select-option value="">Enter room or area manually</ion-select-option>
               </ion-select>
             }
+            @if (!floorIdValue()) {
+              <ion-input formControlName="floor" [label]="floors().length ? 'Unlisted floor *' : 'Floor *'" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
+            }
             @if (!locationIdValue()) {
-              @if (!floorIdValue()) {
-                <ion-input formControlName="floor" label="Unlisted floor (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
-              }
-              <ion-input formControlName="roomOrArea" label="Unlisted room or area (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
+              <ion-input formControlName="roomOrArea" [label]="floorLocations().length ? 'Unlisted room or area *' : 'Room or area *'" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
             }
           }
         }
@@ -136,8 +136,8 @@
 
       @if (manualLocation()) {
         <ion-input formControlName="building" label="Building (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. Old Building"></ion-input>
-        <ion-input formControlName="floor" label="Floor (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
-        <ion-input formControlName="roomOrArea" label="Room or area (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
+        <ion-input formControlName="floor" label="Floor *" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
+        <ion-input formControlName="roomOrArea" label="Room or area *" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
       }
 
       <!-- 5. Optional GPS -->

@@ -42,7 +42,7 @@ import { statusLabel } from '../../../shared/formatters/report-status-label';
 import { ConfirmService } from '../../../shared/services/confirm.service';
 import { ReferenceStore } from '../../reference/reference.store';
 import { photoCountText, waitingReason } from '../outbox/delivery-status';
-import { ReportAlreadyWaitingError, ReportOutboxStore, sha256Hex } from '../outbox/report-outbox.store';
+import { ReportAlreadyWaitingError, ReportOutboxStore, sha256Hex, type OutboxFields } from '../outbox/report-outbox.store';
 import { ReportSyncService } from '../outbox/report-sync.service';
 import { ReportsStore } from '../reports.store';
 import { HasPendingChanges } from './pending-changes.guard';
@@ -477,6 +477,30 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   // Submit
   // ---------------------------------------------------------------------------
 
+  /** Resolve the same location fields for validation and the offline outbox. */
+  private reportLocation(): Pick<OutboxFields, 'locationId' | 'building' | 'floor' | 'roomOrArea'> | null {
+    const value = this.form.getRawValue();
+    if (this.referenceState() === 'loading' || this.locationsLoading()) return null;
+    if (!this.manualLocation() && !value.buildingId) return null;
+    const selectedFloor = this.floors().find(item => item.buildingId === value.buildingId && item.id === value.floorId);
+    const room = !this.manualLocation()
+      ? this.floorLocations().find(item => item.buildingId === value.buildingId && item.id === value.locationId)
+      : undefined;
+    const floor = (selectedFloor?.name ?? value.floor).trim();
+    const roomOrArea = (room?.roomOrArea || room?.code || value.roomOrArea).trim();
+    if (!floor || !roomOrArea) return null;
+    // The server takes all location fields from a linked room. Only use its ID when the floor is linked too.
+    if (room?.floorId && room.floorId === selectedFloor?.id) {
+      return { locationId: room.id, building: null, floor: null, roomOrArea: null };
+    }
+    return {
+      locationId: null,
+      building: this.manualBuildingName(value.building, value.buildingId),
+      floor,
+      roomOrArea,
+    };
+  }
+
   /**
    * Saves the report and its original photos on the phone first; only after that save succeeded does it try to
    * send. Offline, slow, SEEFIX or Cloudinary unreachable: the report stays saved and is sent automatically later
@@ -489,6 +513,15 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     this.photosTouched.set(true);
     if (this.form.invalid || !this.photosReady()) {
       await this.toast(!this.photosReady() ? 'Add a valid photo of the issue.' : 'Please complete the required fields.');
+      return;
+    }
+
+    if (!this.reportLocation()) {
+      await this.toast(this.referenceState() === 'loading' || this.locationsLoading()
+        ? 'Wait for the location options to load.'
+        : !this.manualLocation() && !this.buildingIdValue()
+          ? 'Choose a building, then enter the floor and room or area.'
+          : 'Enter both the floor and the room or area.');
       return;
     }
 
@@ -507,7 +540,12 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
         confirmText: 'Submit',
       })
       .finally(() => (this.confirmingSubmit = false));
-    if (!confirmed || this.submitting() || !this.photosReady()) return;
+    if (!confirmed || this.submitting() || !this.photosReady() || this.form.invalid) return;
+    const location = this.reportLocation();
+    if (!location) {
+      await this.toast('Enter both the floor and the room or area.');
+      return;
+    }
 
     this.submitting.set(true);
     const loading = await this.loadings.create({ message: 'Saving report…', backdropDismiss: false });
@@ -515,7 +553,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     try {
       // No network call before this: the report is durable on the phone first. The one-active-report rule is
       // enforced by the server when it is sent (a conflict keeps it saved, as "blocked").
-      const id = await this.saveToPhone();
+      const id = await this.saveToPhone(location);
       this.submitted = true;
       this.draft.reset();
 
@@ -551,12 +589,8 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   /** One transaction: the report, its photos' original bytes and SHA-256 digests; the draft is deleted with it. */
-  private async saveToPhone(): Promise<string> {
+  private async saveToPhone(location: Pick<OutboxFields, 'locationId' | 'building' | 'floor' | 'roomOrArea'>): Promise<string> {
     const value = this.form.getRawValue();
-    const location = !this.manualLocation()
-      ? this.floorLocations().find(item => item.buildingId === value.buildingId && item.id === value.locationId)
-      : undefined;
-    const selectedFloor = this.floors().find(item => item.buildingId === value.buildingId && item.id === value.floorId);
     const fix = this.gps();
     const reviewOnly=this.humanReview();
     const photos = await Promise.all(
@@ -581,10 +615,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
           description: value.description,
           notes: value.notes || null,
           ...(reviewOnly?{evidenceReviewRequested:true}:{}),
-          locationId: location?.id ?? null,
-          building: location ? null : this.manualBuildingName(value.building, value.buildingId),
-          floor: location ? null : (selectedFloor?.name ?? value.floor) || null,
-          roomOrArea: location ? null : value.roomOrArea || null,
+          ...location,
           gpsLat: fix?.lat ?? null,
           gpsLng: fix?.lng ?? null,
         },
