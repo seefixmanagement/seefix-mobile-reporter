@@ -9,6 +9,8 @@ import { ConfirmService } from '../../../shared/services/confirm.service';
 import { ConnectivityService, SLOW_REQUEST_MS } from '../../../core/connectivity/connectivity.service';
 import { waitingItem } from '../../../testing/fixtures/outbox.fixture';
 import { REPORTER_USER, apiUrl, navControllerStub, provideNavControllerStub } from '../../../testing/test-helpers';
+import { ReferenceStore } from '../../reference/reference.store';
+import { ReportDraftStore } from './report-draft.store';
 import { ReportOutboxStore } from '../outbox/report-outbox.store';
 import { ReportsStore } from '../reports.store';
 import { NewReportPage } from './new-report.page';
@@ -122,6 +124,86 @@ describe('NewReportPage submit saves on the phone first', () => {
     ]);
     return page;
   }
+
+  const floor = (id: string, buildingId = 'b1') => ({ id, buildingId, code: id, name: id, sortOrder: 0 });
+  const room = (id: string, floorId: string, buildingId = 'b1') => ({
+    id, buildingId, floorId, floor: floorId, roomOrArea: id,
+  });
+  function catalog() {
+    const reference = TestBed.inject(ReferenceStore);
+    vi.spyOn(reference, 'loadFloors').mockImplementation(async (buildingId) =>
+      buildingId === 'b1' ? [floor('ground'), floor('second')] : [floor('first', 'b2')]);
+    vi.spyOn(reference, 'loadLocations').mockImplementation(async (buildingId) =>
+      buildingId === 'b1' ? [room('r1', 'ground'), room('r2', 'second')] : [room('r3', 'first', 'b2')]);
+    return reference;
+  }
+
+  it('cascades by building and floor, then saves the selected room ID in the outbox', async () => {
+    catalog();
+    const page = filledPage();
+    const controls = page.form.controls;
+    controls.buildingId.setValue('b1');
+    await vi.waitFor(() => expect(page.floors().map(item => item.id)).toEqual(['ground', 'second']));
+    expect(page.floorIdValue()).toBe('');
+    expect(page.floorLocations()).toEqual([]);
+    controls.floorId.setValue('ground');
+    expect(page.floorLocations().map(item => item.id)).toEqual(['r1']);
+    controls.locationId.setValue('r1');
+    controls.floorId.setValue('second');
+    expect(controls.locationId.value).toBe('');
+    expect(page.floorLocations().map(item => item.id)).toEqual(['r2']);
+    controls.buildingId.setValue('b2');
+    await vi.waitFor(() => expect(page.floors().map(item => item.id)).toEqual(['first']));
+    expect(controls.floorId.value).toBe('');
+    controls.floorId.setValue('first');
+    controls.locationId.setValue('r3');
+    await page.submit();
+    expect(TestBed.inject(ReportOutboxStore).items()[0].fields).toMatchObject({
+      locationId: 'r3', building: null, floor: null, roomOrArea: null,
+    });
+  });
+
+  it('ignores an older building request that finishes after a newer choice', async () => {
+    const reference = catalog();
+    let finish!: (value: ReturnType<typeof room>[]) => void;
+    vi.mocked(reference.loadLocations).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const page = filledPage();
+    page.form.controls.buildingId.setValue('b1');
+    page.form.controls.buildingId.setValue('b2');
+    await vi.waitFor(() => expect(page.locations()[0]?.id).toBe('r3'));
+    finish([room('r1', 'ground')]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(page.locations()[0]?.id).toBe('r3');
+    expect(page.locationsLoading()).toBe(false);
+  });
+
+  it('restores a pre-upgrade draft using the selected room’s canonical floor', async () => {
+    catalog();
+    vi.spyOn(TestBed.inject(ReportDraftStore), 'load').mockResolvedValue({
+      record: { form: { buildingId: 'b1', locationId: 'r2' }, gps: null, photos: [], savedAt: '' },
+      photos: [],
+    });
+    const page = TestBed.runInInjectionContext(() => new NewReportPage());
+    page.unlocked.set(true);
+    page.ionViewWillEnter();
+    await vi.waitFor(() => expect(page.draftReady()).toBe(true));
+    expect(page.floorIdValue()).toBe('second');
+    expect(page.locationIdValue()).toBe('r2');
+  });
+
+  it('keeps manual room text with the chosen API floor when the room is unlisted', async () => {
+    catalog();
+    const page = filledPage();
+    page.form.controls.buildingId.setValue('b1');
+    await vi.waitFor(() => expect(page.floors()).toHaveLength(2));
+    page.form.controls.floorId.setValue('second');
+    page.form.controls.roomOrArea.setValue('Side corridor');
+    await page.submit();
+    expect(TestBed.inject(ReportOutboxStore).items()[0].fields).toMatchObject({
+      locationId: null, floor: 'second', roomOrArea: 'Side corridor',
+    });
+  });
 
   it('keeps the original photo and form when replacement is cancelled', async () => {
     const page = filledPage();

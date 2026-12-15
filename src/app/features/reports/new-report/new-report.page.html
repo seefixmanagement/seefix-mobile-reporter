@@ -92,27 +92,43 @@
               <span>Loading locations…</span>
             </div>
           } @else {
-            @if (locations().length) {
+            @if (floors().length) {
               <ion-select
-                formControlName="locationId"
-                label="Location"
+                formControlName="floorId"
+                label="Floor (optional)"
                 labelPlacement="stacked"
                 fill="outline"
-                placeholder="Select a location"
+                placeholder="Select a floor"
                 interface="action-sheet"
-                [interfaceOptions]="{ header: 'Select a location' }"
+                [interfaceOptions]="{ header: 'Select a floor' }"
               >
-                @for (location of locations(); track location.id) {
+                @for (floor of floors(); track floor.id) {
+                  <ion-select-option [value]="floor.id">{{ floor.name }}</ion-select-option>
+                }
+                <ion-select-option value="">Not listed / skip floor</ion-select-option>
+              </ion-select>
+            }
+            @if (floorLocations().length) {
+              <ion-select
+                formControlName="locationId"
+                label="Room or area (optional)"
+                labelPlacement="stacked"
+                fill="outline"
+                placeholder="Select a room or area"
+                interface="action-sheet"
+                [interfaceOptions]="{ header: 'Select a room or area' }"
+              >
+                @for (location of floorLocations(); track location.id) {
                   <ion-select-option [value]="location.id">{{ locationLabel(location) }}</ion-select-option>
                 }
+                <ion-select-option value="">Not listed / skip location</ion-select-option>
               </ion-select>
             }
             @if (!locationIdValue()) {
-              <p class="section-hint hint-tight">
-                {{ locations().length ? 'Not listed? Add the floor and room instead.' : 'Add the floor and room (optional).' }}
-              </p>
-              <ion-input formControlName="floor" label="Floor (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
-              <ion-input formControlName="roomOrArea" label="Room or area (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
+              @if (!floorIdValue()) {
+                <ion-input formControlName="floor" label="Unlisted floor (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. 2nd Floor"></ion-input>
+              }
+              <ion-input formControlName="roomOrArea" label="Unlisted room or area (optional)" labelPlacement="stacked" fill="outline" placeholder="e.g. Room 204"></ion-input>
             }
           }
         }

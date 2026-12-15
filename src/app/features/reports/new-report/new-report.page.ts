@@ -33,12 +33,12 @@ import { debounceTime } from 'rxjs';
 import { SessionStore } from '../../../core/auth/session.store';
 import { APP_ENVIRONMENT } from '../../../core/config/app-environment';
 import { ConnectivityService } from '../../../core/connectivity/connectivity.service';
-import { BuildingDto, FacilityLocationDto } from '../../../core/models/reference.model';
+import { BuildingDto, BuildingFloorDto, FacilityLocationDto } from '../../../core/models/reference.model';
 import { CreateReportResponse } from '../../../core/models/report.model';
 import { StorageFullError } from '../../../core/storage/local-db.service';
 import { ConnectivityBannerComponent } from '../../../shared/components/connectivity-banner/connectivity-banner.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { locationText, statusLabel } from '../../../shared/formatters/report-status-label';
+import { statusLabel } from '../../../shared/formatters/report-status-label';
 import { ConfirmService } from '../../../shared/services/confirm.service';
 import { ReferenceStore } from '../../reference/reference.store';
 import { photoCountText, waitingReason } from '../outbox/delivery-status';
@@ -120,6 +120,7 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     description: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(4000)]],
     notes: ['', [Validators.maxLength(4000)]],
     buildingId: [''],
+    floorId: [''],
     locationId: [''],
     building: ['', [Validators.maxLength(200)]],
     floor: ['', [Validators.maxLength(100)]],
@@ -147,14 +148,21 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   private closeInitial = false;
   readonly photosTouched = signal(false);
   readonly buildings = signal<BuildingDto[]>([]);
+  readonly floors = signal<BuildingFloorDto[]>([]);
   readonly locations = signal<FacilityLocationDto[]>([]);
   readonly referenceState = signal<'loading' | 'ready' | 'unavailable'>('loading');
+  private locationRequest = 0;
+  private locationLoad = Promise.resolve();
   readonly locationsLoading = signal(false);
   readonly gps = signal<GpsFix | null>(null);
   readonly locating = signal(false);
   readonly submitting = signal(false);
 
   readonly buildingIdValue = toSignal(this.form.controls.buildingId.valueChanges, { initialValue: '' });
+  readonly floorIdValue = toSignal(this.form.controls.floorId.valueChanges, { initialValue: '' });
+  readonly floorLocations = computed(() => this.locations().filter(location =>
+    (location.floorId ?? '') === this.floorIdValue(),
+  ));
   readonly locationIdValue = toSignal(this.form.controls.locationId.valueChanges, { initialValue: '' });
   readonly remainingSlots = computed(() => this.maxImages - this.photos().length);
   readonly manualLocation = computed(
@@ -194,9 +202,16 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
       else this.photoModal.set('select');
     });
     this.form.controls.buildingId.valueChanges.pipe(takeUntilDestroyed()).subscribe((buildingId) => {
-      this.form.controls.locationId.setValue('');
+      this.form.controls.floorId.setValue('');
+      this.form.controls.floor.setValue('');
+      this.floors.set([]);
       this.locations.set([]);
-      if (buildingId && buildingId !== OTHER_LOCATION) void this.loadLocations(buildingId);
+      this.locationLoad = this.loadLocations(buildingId);
+    });
+    this.form.controls.floorId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.form.controls.locationId.setValue('');
+      this.form.controls.roomOrArea.setValue('');
+      this.form.controls.floor.setValue('');
     });
     // Autosave the text fields on the phone (photos are saved as they are added).
     this.form.valueChanges.pipe(debounceTime(500), takeUntilDestroyed()).subscribe(() => void this.saveDraftForm());
@@ -358,13 +373,17 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
     if (!saved || this.form.dirty || this.photos().length) return;
     const { record, photos } = saved;
     if (!photos.length && !Object.values(record.form).some((value) => value)) return;
-    this.form.patchValue(record.form);
-    // Choosing the building clears and reloads its locations; restore the chosen location once they are there.
-    const buildingId = record.form['buildingId'];
+    const { buildingId = '', floorId = '', locationId = '', ...textFields } = record.form;
+    this.form.controls.buildingId.setValue(buildingId);
     if (buildingId && buildingId !== OTHER_LOCATION) {
-      await this.loadLocations(buildingId);
-      this.form.controls.locationId.setValue(record.form['locationId'] ?? '');
+      await this.locationLoad;
+      const location = this.locations().find((item) => item.id === locationId);
+      // Older drafts stored only the room ID. Recover its floor from the catalog, not from GPS.
+      this.form.controls.floorId.setValue(this.floors().some(f => f.id === (location?.floorId ?? floorId))
+        ? (location?.floorId ?? floorId) : '');
+      if (location && this.floorLocations().includes(location)) this.form.controls.locationId.setValue(location.id);
     }
+    this.form.patchValue(textFields);
     this.form.markAsDirty();
     this.gps.set(record.gps);
     this.photos.set(
@@ -407,19 +426,22 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   }
 
   private async loadLocations(buildingId: string): Promise<void> {
-    this.locationsLoading.set(true);
-    try {
-      const items = await this.reference.loadLocations(buildingId);
-      if (this.form.controls.buildingId.value === buildingId) this.locations.set(items);
-    } catch {
-      this.locations.set([]);
-    } finally {
-      this.locationsLoading.set(false);
-    }
+    const request = ++this.locationRequest;
+    const listed = !!buildingId && buildingId !== OTHER_LOCATION;
+    this.locationsLoading.set(listed);
+    if (!listed) return;
+    const [floors, locations] = await Promise.allSettled([
+      this.reference.loadFloors(buildingId), this.reference.loadLocations(buildingId),
+    ]);
+    if (request !== this.locationRequest) return;
+    this.floors.set(floors.status === 'fulfilled' ? floors.value : []);
+    this.locations.set(locations.status === 'fulfilled' ? locations.value : []);
+    this.locationsLoading.set(false);
   }
 
   locationLabel(location: FacilityLocationDto): string {
-    return locationText([location.floor, location.roomOrArea]) ?? location.code ?? 'Unnamed location';
+    const name = location.roomOrArea ?? location.code ?? 'Unnamed location';
+    return !location.floorId && location.floor ? `${location.floor} · ${name}` : name;
   }
 
   /** Permissioned, one-off GPS fix; no background tracking. */
@@ -531,7 +553,10 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
   /** One transaction: the report, its photos' original bytes and SHA-256 digests; the draft is deleted with it. */
   private async saveToPhone(): Promise<string> {
     const value = this.form.getRawValue();
-    const useFacility = !this.manualLocation() && !!value.locationId;
+    const location = !this.manualLocation()
+      ? this.floorLocations().find(item => item.buildingId === value.buildingId && item.id === value.locationId)
+      : undefined;
+    const selectedFloor = this.floors().find(item => item.buildingId === value.buildingId && item.id === value.floorId);
     const fix = this.gps();
     const reviewOnly=this.humanReview();
     const photos = await Promise.all(
@@ -556,10 +581,10 @@ export class NewReportPage implements ViewWillEnter, OnDestroy, HasPendingChange
           description: value.description,
           notes: value.notes || null,
           ...(reviewOnly?{evidenceReviewRequested:true}:{}),
-          locationId: useFacility ? value.locationId : null,
-          building: useFacility ? null : this.manualBuildingName(value.building, value.buildingId),
-          floor: useFacility ? null : value.floor || null,
-          roomOrArea: useFacility ? null : value.roomOrArea || null,
+          locationId: location?.id ?? null,
+          building: location ? null : this.manualBuildingName(value.building, value.buildingId),
+          floor: location ? null : (selectedFloor?.name ?? value.floor) || null,
+          roomOrArea: location ? null : value.roomOrArea || null,
           gpsLat: fix?.lat ?? null,
           gpsLng: fix?.lng ?? null,
         },

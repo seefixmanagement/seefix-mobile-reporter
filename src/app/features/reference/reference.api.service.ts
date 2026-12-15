@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { ApiClient } from '../../core/http/api-client.service';
-import { BuildingDto, FacilityLocationDto, ItemsResponse } from '../../core/models/reference.model';
+import { BuildingDto, BuildingFloorDto, FacilityLocationDto, ItemsResponse } from '../../core/models/reference.model';
 
 @Injectable({ providedIn: 'root' })
 export class ReferenceApiService {
@@ -9,6 +9,12 @@ export class ReferenceApiService {
 
   buildings(): Observable<BuildingDto[]> {
     return this.api.get<ItemsResponse<BuildingDto>>('/api/reference/buildings').pipe(map((r) => r.items));
+  }
+
+  floors(buildingId: string): Observable<BuildingFloorDto[]> {
+    return this.api
+      .get<ItemsResponse<BuildingFloorDto>>('/api/reference/building-floors', { params: { buildingId } })
+      .pipe(map((r) => r.items));
   }
 
   locations(buildingId: string): Observable<FacilityLocationDto[]> {

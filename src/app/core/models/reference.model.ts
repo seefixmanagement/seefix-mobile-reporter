@@ -6,9 +6,18 @@ export interface BuildingDto {
   description?: string | null;
 }
 
+export interface BuildingFloorDto {
+  id: string;
+  buildingId: string;
+  code: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface FacilityLocationDto {
   id: string;
   buildingId: string;
+  floorId?: string | null;
   buildingCode?: string;
   buildingName?: string;
   floor: string | null;

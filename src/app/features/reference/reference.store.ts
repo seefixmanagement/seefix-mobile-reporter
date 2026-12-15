@@ -3,12 +3,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { SessionStore } from '../../core/auth/session.store';
 import { AppResumeService } from '../../core/lifecycle/app-resume.service';
-import { BuildingDto, FacilityLocationDto } from '../../core/models/reference.model';
+import { BuildingDto, BuildingFloorDto, FacilityLocationDto } from '../../core/models/reference.model';
 import { LocalDbService } from '../../core/storage/local-db.service';
 import { ReferenceApiService } from './reference.api.service';
 
 const BUILDINGS_KEY = 'reference:buildings';
-const locationsKey = (buildingId: string) => `reference:locations:${buildingId}`;
+const floorsKey = (buildingId: string) => `reference:floors:${buildingId}`;
+const locationsKey = (buildingId: string) => `reference:locations:v2:${buildingId}`;
 
 /** Offline: nothing saved on the phone yet, so the form uses free-text location right away (no 20 s wait). */
 export class ReferenceOfflineError extends Error {
@@ -29,6 +30,7 @@ export class ReferenceStore {
   private readonly session = inject(SessionStore);
   private readonly lifecycle = inject(AppResumeService);
   private readonly _buildings = signal<BuildingDto[] | null>(null);
+  private readonly floorCache = new Map<string, BuildingFloorDto[]>();
   private readonly locationCache = new Map<string, FacilityLocationDto[]>();
   private refreshing: Promise<void> | null = null;
 
@@ -38,6 +40,7 @@ export class ReferenceStore {
     this.session.registerReset(() => {
       this._buildings.set(null);
       this.locationCache.clear();
+      this.floorCache.clear();
     });
     // Signed in (login or app start with a saved session): fetch in the background.
     effect(() => {
@@ -61,6 +64,18 @@ export class ReferenceStore {
     return this.fetchBuildings();
   }
 
+  async loadFloors(buildingId: string): Promise<BuildingFloorDto[]> {
+    const memory = this.floorCache.get(buildingId);
+    if (memory) return memory;
+    const saved = await this.read<BuildingFloorDto[]>(floorsKey(buildingId));
+    if (saved) {
+      this.floorCache.set(buildingId, saved);
+      return saved;
+    }
+    if (!this.lifecycle.isOnline()) throw new ReferenceOfflineError();
+    return this.fetchFloors(buildingId);
+  }
+
   async loadLocations(buildingId: string): Promise<FacilityLocationDto[]> {
     const memory = this.locationCache.get(buildingId);
     if (memory) return memory;
@@ -69,17 +84,23 @@ export class ReferenceStore {
       this.locationCache.set(buildingId, saved);
       return saved;
     }
-    if (!this.lifecycle.isOnline()) throw new ReferenceOfflineError();
+    if (!this.lifecycle.isOnline()) {
+      const legacy = await this.read<FacilityLocationDto[]>(`reference:locations:${buildingId}`);
+      if (legacy) return legacy;
+      throw new ReferenceOfflineError();
+    }
     return this.fetchLocations(buildingId);
   }
 
-  /** Background sync (one at a time): buildings, then every building's locations. Never throws. */
+  /** Background sync (one at a time): buildings, then their floors and locations. Never throws. */
   refresh(): Promise<void> {
     if (!this.session.user()?.id || !this.lifecycle.isOnline()) return Promise.resolve();
     this.refreshing ??= (async () => {
       try {
         const buildings = await this.fetchBuildings();
-        await Promise.all(buildings.map((b) => this.fetchLocations(b.id).catch(() => undefined)));
+        await Promise.allSettled(buildings.flatMap((b) => [
+          this.fetchFloors(b.id), this.fetchLocations(b.id),
+        ]));
       } catch {
         // Offline or server down: keep the saved copy; the next resume / reconnect tries again.
       } finally {
@@ -93,6 +114,13 @@ export class ReferenceStore {
     const items = await firstValueFrom(this.api.buildings());
     this._buildings.set(items);
     await this.write(BUILDINGS_KEY, items);
+    return items;
+  }
+
+  private async fetchFloors(buildingId: string): Promise<BuildingFloorDto[]> {
+    const items = await firstValueFrom(this.api.floors(buildingId));
+    this.floorCache.set(buildingId, items);
+    await this.write(floorsKey(buildingId), items);
     return items;
   }
 

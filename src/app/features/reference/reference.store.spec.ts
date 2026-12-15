@@ -9,6 +9,8 @@ import { ReferenceOfflineError, ReferenceStore } from './reference.store';
 
 type Lifecycle = { _online: { set(v: boolean): void }; resumedSubject: Subject<void> };
 const BUILDINGS = [{ id: 'b1', name: 'Old Building' }, { id: 'b2', name: 'Annex 1' }];
+const floorsFor = (buildingId: string) => [{ id: `${buildingId}-f1`, buildingId, code: 'GF', name: 'Ground Floor', sortOrder: 0 }];
+const locationsFor = (buildingId: string) => [{ id: `${buildingId}-l1`, buildingId, floorId: `${buildingId}-f1`, floor: 'Ground Floor', roomOrArea: 'Lobby' }];
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 /** Buildings for the report form are fetched after sign-in and saved on the phone, so the form works offline. */
@@ -34,8 +36,10 @@ describe('ReferenceStore offline buildings', () => {
   const answer = async (http: HttpTestingController) => {
     (await next(http, (r) => r.url === apiUrl('/api/reference/buildings'))).flush({ items: BUILDINGS });
     for (const b of BUILDINGS) {
+      (await next(http, (r) => r.url === apiUrl('/api/reference/building-floors') && r.params.get('buildingId') === b.id))
+        .flush({ items: floorsFor(b.id) });
       (await next(http, (r) => r.url === apiUrl('/api/reference/locations') && r.params.get('buildingId') === b.id))
-        .flush({ items: [{ id: `${b.id}-l1`, buildingId: b.id, name: 'Lobby' }] });
+        .flush({ items: locationsFor(b.id) });
     }
     await settle();
   };
@@ -51,7 +55,8 @@ describe('ReferenceStore offline buildings', () => {
     const offline = boot(false);
     TestBed.inject(SessionStore).setAuthenticated(REPORTER_USER, 't');
     await expect(offline.store.loadBuildings()).resolves.toEqual(BUILDINGS);
-    await expect(offline.store.loadLocations('b1')).resolves.toEqual([{ id: 'b1-l1', buildingId: 'b1', name: 'Lobby' }]);
+    await expect(offline.store.loadFloors('b1')).resolves.toEqual(floorsFor('b1'));
+    await expect(offline.store.loadLocations('b1')).resolves.toEqual(locationsFor('b1'));
     offline.http.expectNone(apiUrl('/api/reference/buildings')); // offline: no request, no 20 s wait
   });
 
